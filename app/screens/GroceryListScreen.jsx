@@ -1,36 +1,26 @@
-import React, { useContext, useMemo, useState } from 'react'
-import { ActionSheetIOS, ActivityIndicator, Alert, Platform, Pressable, SectionList, View } from 'react-native'
-import { Plus, ShoppingCart } from 'lucide-react-native'
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, Pressable, SectionList, View } from 'react-native'
+import { ChevronDown, ChevronRight, History, Plus, ShoppingCart, Users } from 'lucide-react-native'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
-import { THEME } from '@/lib/theme'
+import { useThemeColors } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import groceries from '../api/groceries'
 import AuthContext from '../auth/context'
+import { getCartCollapsed, getShowAddedBy, saveCartCollapsed, saveShowAddedBy } from '../auth/preferences'
+import IconButton from '../components/IconButton'
+import PageHeader from '../components/PageHeader'
 import Screen from '../components/Screen'
 import { useGroceries } from '../groceries/GroceryContext'
-import { GROCERY_CATEGORIES } from '../utility/groceryCategories'
+import { GROCERY_CATEGORIES, normalizeName } from '../utility/groceryCategories'
+import { promptText, showMenu } from '../utility/menu'
 
-// iOS action sheet, falling back to an alert elsewhere. Last option is Cancel.
-const showMenu = ({ title, options, destructiveIndex, onSelect }) => {
-  const all = [...options, 'Cancel']
-  if (Platform.OS === 'ios') {
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title, options: all, cancelButtonIndex: all.length - 1, destructiveButtonIndex: destructiveIndex },
-      (index) => index < options.length && onSelect(index),
-    )
-  } else {
-    Alert.alert(title, undefined, [
-      ...options.map((text, index) => ({ text, onPress: () => onSelect(index) })),
-      { text: 'Cancel', style: 'cancel' },
-    ])
-  }
-}
-
-function GroceryRow({ item, onToggle, onLongPress }) {
+function GroceryRow({ item, showAddedBy, onToggle, onLongPress }) {
+  const details = [showAddedBy && item.addedBy?.name, item.recipeTitle].filter(Boolean).join(' · ')
   return (
     <Pressable
       onPress={onToggle}
@@ -40,9 +30,9 @@ function GroceryRow({ item, onToggle, onLongPress }) {
       <Checkbox checked={item.checked} onCheckedChange={onToggle} />
       <View className="flex-1">
         <Text className={cn('text-base', item.checked && 'text-muted-foreground line-through')}>{item.name}</Text>
-        {item.recipeTitle ? (
+        {details ? (
           <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-            {item.recipeTitle}
+            {details}
           </Text>
         ) : null}
       </View>
@@ -51,10 +41,32 @@ function GroceryRow({ item, onToggle, onLongPress }) {
 }
 
 function GroceryListScreen() {
+  const colors = useThemeColors()
   const { user } = useContext(AuthContext)
-  const { items, loading, error } = useGroceries()
+  const { items, history, loading, error } = useGroceries()
   const [newItem, setNewItem] = useState('')
+  const [showAddedBy, setShowAddedBy] = useState(true)
+  const inputRef = useRef(null)
+  const listRef = useRef(null)
   const family = user.family
+
+  const [cartCollapsed, setCartCollapsed] = useState(false)
+
+  useEffect(() => {
+    getShowAddedBy().then(setShowAddedBy)
+    getCartCollapsed().then(setCartCollapsed)
+  }, [])
+
+  // Tap the "In cart" header to hide or show checked items; remembered on this phone.
+  const toggleCart = () => {
+    setCartCollapsed(!cartCollapsed)
+    saveCartCollapsed(!cartCollapsed)
+  }
+
+  const toggleAddedBy = () => {
+    setShowAddedBy(!showAddedBy)
+    saveShowAddedBy(!showAddedBy)
+  }
 
   const remaining = items.filter((item) => !item.checked)
   const checked = items.filter((item) => item.checked)
@@ -63,81 +75,150 @@ function GroceryListScreen() {
   const sections = useMemo(() => {
     const groups = GROCERY_CATEGORIES.map((category) => ({
       title: category,
-      data: remaining.filter((item) => (GROCERY_CATEGORIES.includes(item.category) ? item.category : 'Other') === category),
+      data: remaining.filter(
+        (item) => (GROCERY_CATEGORIES.includes(item.category) ? item.category : 'Other') === category,
+      ),
     })).filter((section) => section.data.length)
-    if (checked.length) groups.push({ title: 'In cart', data: checked, done: true })
+    // When collapsed the header stays (with its count) but the rows are hidden.
+    if (checked.length) {
+      groups.push({ title: 'In cart', data: cartCollapsed ? [] : checked, count: checked.length, collapsible: true })
+    }
     return groups
-  }, [items])
+  }, [items, cartCollapsed])
 
   const run = (promise) =>
     promise.catch(() => Alert.alert('Could not update the list', 'Check your connection and try again.'))
 
-  const handleAdd = () => {
-    const name = newItem.trim()
+  // A name added before keeps its remembered aisle (addItems looks it up in history).
+  const addByName = (raw) => {
+    const name = raw.trim()
     if (!name) return
     setNewItem('')
-    run(groceries.addItems(family, [name], items))
+    run(groceries.addItems(family, [name], items, { addedBy: { id: user.id, name: user.name } }, history))
+  }
+  const handleAdd = () => addByName(newItem)
+
+  // Past items matching what's being typed: names starting with it first, then names
+  // with a word starting with it; most-used first. Items already waiting on the list
+  // are left out.
+  const suggestions = useMemo(() => {
+    const term = normalizeName(newItem)
+    if (!term) return []
+    const waiting = new Set(remaining.map((item) => normalizeName(item.name)))
+    return [...history.values()]
+      .map((entry) => {
+        const key = normalizeName(entry.name)
+        if (waiting.has(key)) return null
+        const rank = key.startsWith(term) ? 0 : key.split(' ').some((word) => word.startsWith(term)) ? 1 : -1
+        return rank < 0 ? null : { ...entry, rank }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.rank - b.rank || (b.count ?? 0) - (a.count ?? 0) || (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
+      .slice(0, 6)
+  }, [newItem, history, items])
+
+  // Header + button: scroll to the add box and open the keyboard.
+  const focusAdd = () => {
+    listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true })
+    inputRef.current?.focus()
   }
 
   const handleLongPress = (item) =>
     showMenu({
       title: item.name,
-      options: ['Change aisle', 'Delete'],
-      destructiveIndex: 1,
+      message: item.addedBy?.name ? `Added by ${item.addedBy.name}` : undefined,
+      options: ['Edit name', 'Change aisle', 'Delete'],
+      destructiveIndex: 2,
       onSelect: (index) => {
-        if (index === 1) return run(groceries.removeItem(family, item.id))
+        if (index === 0) {
+          return promptText({
+            title: 'Edit item',
+            defaultValue: item.name,
+            onSubmit: (name) => run(groceries.renameItem(family, item, name)),
+          })
+        }
+        if (index === 2) return run(groceries.removeItem(family, item.id))
         showMenu({
           title: `Move "${item.name}" to`,
           options: GROCERY_CATEGORIES,
-          onSelect: (i) => run(groceries.setCategory(family, item.id, GROCERY_CATEGORIES[i])),
+          onSelect: (i) => run(groceries.setCategory(family, item, GROCERY_CATEGORIES[i])),
         })
       },
     })
 
   const handleClearChecked = () =>
-    Alert.alert('Clear checked items?', `Removes ${checked.length} item${checked.length === 1 ? '' : 's'} from the list.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Clear', style: 'destructive', onPress: () => run(groceries.clearChecked(family, items)) },
-    ])
+    Alert.alert(
+      'Clear checked items?',
+      `Removes ${checked.length} item${checked.length === 1 ? '' : 's'} from the list.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Clear', style: 'destructive', onPress: () => run(groceries.clearChecked(family, items)) },
+      ],
+    )
 
   const allChecked = items.length > 0 && remaining.length === 0
 
   const header = (
     <View className="gap-4 px-4 pb-4">
-      <View className="flex-row items-end justify-between pt-2">
-        <View className="gap-1">
-          <Text className="text-3xl font-bold tracking-tight">Groceries</Text>
-          <Text className="text-sm text-muted-foreground">
-            {items.length === 0
-              ? `Shared with ${family}`
-              : `${remaining.length} left · ${checked.length} in cart`}
-          </Text>
-        </View>
-      </View>
+      <PageHeader
+        title="Groceries"
+        subtitle={items.length === 0 ? `Shared with ${family}` : `${remaining.length} left · ${checked.length} in cart`}
+      >
+        <IconButton
+          variant={showAddedBy ? 'secondary' : 'outline'}
+          onPress={toggleAddedBy}
+          accessibilityLabel={showAddedBy ? 'Hide who added items' : 'Show who added items'}
+        >
+          <Icon as={Users} size={18} className={showAddedBy ? undefined : 'text-muted-foreground'} />
+        </IconButton>
+        <IconButton variant="default" onPress={focusAdd} accessibilityLabel="Add item">
+          <Icon as={Plus} size={18} className="text-primary-foreground" />
+        </IconButton>
+      </PageHeader>
 
       <View className="flex-row gap-2">
         <Input
+          ref={inputRef}
           value={newItem}
           onChangeText={setNewItem}
           onSubmitEditing={handleAdd}
           submitBehavior="submit"
           returnKeyType="done"
           placeholder="Add an item, e.g. milk"
+          placeholderTextColor={colors.mutedForeground}
           autoCapitalize="none"
           className="flex-1"
         />
         <Button size="icon" onPress={handleAdd} disabled={!newItem.trim()} accessibilityLabel="Add item">
-          <Plus color={THEME.primaryForeground} size={18} />
+          <Icon as={Plus} size={18} className="text-primary-foreground" />
         </Button>
       </View>
 
+      {suggestions.length ? (
+        <View className="-mt-2 overflow-hidden rounded-md border border-border bg-popover">
+          {suggestions.map((entry, index) => (
+            <Pressable
+              key={entry.name}
+              onPress={() => addByName(entry.name)}
+              accessibilityLabel={`Add ${entry.name}`}
+              className={cn(
+                'flex-row items-center gap-3 px-3 py-2.5 active:bg-accent',
+                index > 0 && 'border-t border-border',
+              )}
+            >
+              <Icon as={History} size={14} className="text-muted-foreground" />
+              <Text className="flex-1" numberOfLines={1}>
+                {entry.name}
+              </Text>
+              <Text className="text-xs text-muted-foreground">{entry.category}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
       {items.length > 0 ? (
         <View className="flex-row gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onPress={() => run(groceries.setAllChecked(family, items, !allChecked))}
-          >
+          <Button size="sm" variant="outline" onPress={() => run(groceries.setAllChecked(family, items, !allChecked))}>
             <Text>{allChecked ? 'Uncheck all' : 'Check all'}</Text>
           </Button>
           {checked.length ? (
@@ -148,22 +229,20 @@ function GroceryListScreen() {
         </View>
       ) : null}
 
-      {error ? (
-        <Text className="text-sm text-destructive">Couldn't load the list. Check your connection.</Text>
-      ) : null}
+      {error ? <Text className="text-sm text-destructive">Couldn't load the list. Check your connection.</Text> : null}
     </View>
   )
 
   const empty = loading ? (
-    <ActivityIndicator className="mt-16" color={THEME.mutedForeground} />
+    <ActivityIndicator className="mt-16" color={colors.mutedForeground} />
   ) : (
     <View className="mx-4 mt-6 items-center gap-3 rounded-xl border border-dashed border-border p-8">
       <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
-        <ShoppingCart color={THEME.mutedForeground} size={22} />
+        <Icon as={ShoppingCart} size={22} className="text-muted-foreground" />
       </View>
       <Text className="font-semibold">Your list is empty</Text>
       <Text className="text-center text-sm text-muted-foreground">
-        Add items above, or open a recipe and tap "Add to grocery list".
+        Add items above, or open a recipe and tap "Add to list".
       </Text>
     </View>
   )
@@ -171,6 +250,7 @@ function GroceryListScreen() {
   return (
     <Screen>
       <SectionList
+        ref={listRef}
         sections={sections}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={header}
@@ -179,17 +259,42 @@ function GroceryListScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerClassName="pb-8"
-        renderSectionHeader={({ section }) => (
-          <View className="flex-row items-center justify-between border-b border-border bg-muted px-4 py-1.5">
-            <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {section.title}
-            </Text>
-            <Text className="text-xs text-muted-foreground">{section.data.length}</Text>
-          </View>
-        )}
+        renderSectionHeader={({ section }) => {
+          const content = (
+            <>
+              <View className="flex-row items-center gap-1">
+                {section.collapsible ? (
+                  <Icon
+                    as={cartCollapsed ? ChevronRight : ChevronDown}
+                    size={14}
+                    className="text-muted-foreground"
+                  />
+                ) : null}
+                <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {section.title}
+                </Text>
+              </View>
+              <Text className="text-xs text-muted-foreground">{section.count ?? section.data.length}</Text>
+            </>
+          )
+          const className = 'flex-row items-center justify-between border-b border-border bg-muted px-4 py-1.5'
+          return section.collapsible ? (
+            <Pressable
+              onPress={toggleCart}
+              accessibilityRole="button"
+              accessibilityLabel={cartCollapsed ? 'Show items in cart' : 'Hide items in cart'}
+              className={cn(className, 'py-2.5 active:opacity-70')}
+            >
+              {content}
+            </Pressable>
+          ) : (
+            <View className={className}>{content}</View>
+          )
+        }}
         renderItem={({ item }) => (
           <GroceryRow
             item={item}
+            showAddedBy={showAddedBy}
             onToggle={() => run(groceries.setChecked(family, item.id, !item.checked))}
             onLongPress={() => handleLongPress(item)}
           />
@@ -197,7 +302,7 @@ function GroceryListScreen() {
         ListFooterComponent={
           items.length ? (
             <Text className="px-4 pt-4 text-center text-xs text-muted-foreground">
-              Press and hold an item to change its aisle or delete it.
+              Press and hold an item to rename it, change its aisle or delete it.
             </Text>
           ) : null
         }

@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker'
 import { ImagePlus, X } from 'lucide-react-native'
 
 import { Text } from '@/components/ui/text'
-import { THEME } from '@/lib/theme'
+import { Icon } from '@/components/ui/icon'
 
 // Wide photo slot: tap to pick from the library, X to remove.
 export default function ImageInput({ imageUri, onChangeImage }) {
@@ -48,7 +48,7 @@ export default function ImageInput({ imageUri, onChangeImage }) {
       className="h-40 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/40 active:bg-muted"
     >
       <View className="h-10 w-10 items-center justify-center rounded-full bg-background">
-        <ImagePlus color={THEME.mutedForeground} size={20} />
+        <Icon as={ImagePlus} size={20} className="text-muted-foreground" />
       </View>
       <Text className="text-sm font-medium">Add a photo</Text>
       <Text className="text-xs text-muted-foreground">Optional</Text>

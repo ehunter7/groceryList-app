@@ -5,6 +5,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useColorScheme } from "nativewind";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -17,25 +18,34 @@ import {
 import api from "./app/api/api";
 import ActivityIndicator from "./app/components/ActivityIndicator";
 import AuthContext from "./app/auth/context";
+import { getColorScheme, getDeviceId, getDisplayName } from "./app/auth/preferences";
 import AuthNavigator from "./app/navigation/AuthNavigator";
 import AppNavigator from "./app/navigation/AppNavigator";
-import { NAV_THEME } from "./lib/theme";
+import { NAV_THEMES } from "./lib/theme";
 
 export default function App() {
   const [user, setUser] = useState();
   const [recipes, setRecipes] = useState([]);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const { colorScheme, setColorScheme } = useColorScheme();
+
+  // Restore the light/dark choice made with the header toggle (default: follow the phone).
+  useEffect(() => {
+    getColorScheme().then((saved) => saved && setColorScheme(saved));
+  }, []);
 
   // Single source of truth for sign-in: covers app launch (restored session),
   // login, registration and logout.
   useEffect(() => {
     if (!REQUIRE_LOGIN) {
-      AsyncStorage.getItem(GUEST_FAMILY_KEY)
-        .catch(() => null)
-        .then((saved) => {
-          setUser({ id: null, email: "Guest", family: saved || DEFAULT_FAMILY });
-          setCheckingAuth(false);
-        });
+      Promise.all([
+        AsyncStorage.getItem(GUEST_FAMILY_KEY).catch(() => null),
+        getDeviceId(),
+        getDisplayName(),
+      ]).then(([family, id, name]) => {
+        setUser({ id, email: null, name: name || "Guest", family: family || DEFAULT_FAMILY });
+        setCheckingAuth(false);
+      });
       return;
     }
 
@@ -48,9 +58,11 @@ export default function App() {
           await api.createFamilyForNewUser(firebaseUser);
           family = firebaseUser.email;
         }
+        const name = (await getDisplayName()) || firebaseUser.email.split("@")[0];
         setUser({
           id: firebaseUser.uid,
           email: firebaseUser.email,
+          name,
           family,
         });
       } else {
@@ -63,14 +75,16 @@ export default function App() {
     return unsubscribe;
   }, []);
 
+  const scheme = colorScheme === "dark" ? "dark" : "light";
+
   return (
     <SafeAreaProvider>
       <AuthContext.Provider value={{ user, setUser, recipes, setRecipes }}>
-        <StatusBar style="dark" />
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
         {checkingAuth ? (
           <ActivityIndicator visible />
         ) : (
-          <NavigationContainer theme={NAV_THEME}>
+          <NavigationContainer theme={NAV_THEMES[scheme]}>
             {user ? <AppNavigator /> : <AuthNavigator />}
           </NavigationContainer>
         )}

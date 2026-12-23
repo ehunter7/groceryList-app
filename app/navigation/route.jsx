@@ -1,14 +1,26 @@
 export default Object.freeze({
-  RECIPE_DETAILS: 'RecipeDetails',
-  REGISTER: 'Register',
-  LOGIN: 'Login',
-  ACCOUNT: 'Account',
-  ACCOUNT_HOME: 'AccountHome',
-  MESSAGES: 'Messages',
-  RECIPE_EDIT: 'RecipeEdit',
+  // Tabs
   FEED: 'Feed',
-  WELCOME: 'Welcome',
+  GROCERIES_TAB: 'GroceriesTab',
+  ACCOUNT: 'Account',
+
+  // Recipes tab
   RECIPES: 'Recipes',
-  FAMILY: 'Family',
+  RECIPE_DETAILS: 'RecipeDetails',
+  RECIPE_EDIT: 'RecipeEdit',
+  MEAL_PLAN: 'MealPlan',
+  PICK_RECIPE: 'PickRecipe',
+  ADD_TO_LIST: 'AddToList',
+
+  // Groceries tab
   GROCERIES: 'Groceries',
+
+  // Account tab
+  ACCOUNT_HOME: 'AccountHome',
+  FAMILY: 'Family',
+
+  // Signed out
+  WELCOME: 'Welcome',
+  LOGIN: 'Login',
+  REGISTER: 'Register',
 })
