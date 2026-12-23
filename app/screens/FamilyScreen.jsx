@@ -6,7 +6,7 @@ import { Users } from 'lucide-react-native'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Text } from '@/components/ui/text'
-import { THEME } from '@/lib/theme'
+import { Icon } from '@/components/ui/icon'
 import API from '../api/api'
 import AuthContext from '../auth/context'
 import AppForm from '../components/forms/AppForm'
@@ -38,10 +38,10 @@ function FamilyScreen() {
 
   return (
     <Screen edges={[]}>
-      <ScrollView contentContainerClassName="gap-6 p-4" keyboardShouldPersistTaps="handled">
+      <ScrollView className="flex-1" contentContainerClassName="gap-6 p-4" keyboardShouldPersistTaps="handled">
         <Card className="flex-row items-center gap-4 px-6">
           <View className="h-10 w-10 items-center justify-center rounded-full bg-muted">
-            <Users color={THEME.foreground} size={18} />
+            <Icon as={Users} size={18} />
           </View>
           <View className="flex-1">
             <Text className="text-sm text-muted-foreground">Current family</Text>

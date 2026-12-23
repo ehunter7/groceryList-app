@@ -2,10 +2,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
+  increment,
   onSnapshot,
   orderBy,
   query,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore'
 
@@ -16,6 +19,12 @@ import { guessCategory, normalizeName } from '../utility/groceryCategories'
 // One document per item, so two people editing at once never overwrite each other.
 const itemsRef = (family) => collection(db, 'groceryLists', family, 'items')
 
+// Everything the family has ever put on the list, kept after items are cleared:
+// groceryLists/{family}/history/{normalized name} = { name, category, count, lastUsed }.
+// Powers suggestions while typing and remembers each item's aisle.
+const historyRef = (family) => collection(db, 'groceryLists', family, 'history')
+const historyDoc = (family, name) => doc(historyRef(family), encodeURIComponent(normalizeName(name)))
+
 // Calls onChange with the family's items whenever anyone changes the list.
 export const subscribeToItems = (family, onChange, onError) =>
   onSnapshot(
@@ -24,15 +33,34 @@ export const subscribeToItems = (family, onChange, onError) =>
     onError,
   )
 
+// Calls onChange with the family's item history whenever it changes.
+export const subscribeToHistory = (family, onChange, onError) =>
+  onSnapshot(
+    historyRef(family),
+    (snapshot) => onChange(snapshot.docs.map((d) => d.data())),
+    onError,
+  )
+
+// Remembers an item (and its aisle) in the history; `used` counts it as added again.
+const remember = (batch, family, name, category, used) =>
+  batch.set(
+    historyDoc(family, name),
+    { name, category, lastUsed: Date.now(), ...(used ? { count: increment(1) } : {}) },
+    { merge: true },
+  )
+
 // Adds names to the list. A name already on the list is not duplicated: if it was
-// checked off it goes back to unchecked. New items get their aisle guessed from the name.
-// Returns how many items were added or put back.
-export const addItems = async (family, names, existingItems, extra = {}) => {
+// checked off it goes back to unchecked. A name added before keeps the aisle it had
+// (from `history`, a Map of normalized name -> { category }); otherwise the aisle is
+// guessed. `names` holds strings or { name, ...fields } (e.g. recipeTitle); `extra`
+// (e.g. addedBy) goes on every new item. Returns how many items were added or put back.
+export const addItems = async (family, names, existingItems, extra = {}, history = new Map()) => {
   const byName = new Map(existingItems.map((item) => [normalizeName(item.name), item]))
   const batch = writeBatch(db)
   let changed = 0
 
-  for (const raw of names) {
+  for (const entry of names) {
+    const { name: raw, ...fields } = typeof entry === 'string' ? { name: entry } : entry
     const name = raw.trim()
     if (!name) continue
     const key = normalizeName(name)
@@ -41,19 +69,23 @@ export const addItems = async (family, names, existingItems, extra = {}) => {
     if (existing) {
       if (existing.checked) {
         batch.update(doc(itemsRef(family), existing.id), { checked: false })
+        remember(batch, family, existing.name, existing.category, true)
         changed++
       }
       continue
     }
 
+    const category = history.get(key)?.category || guessCategory(name)
     const item = {
       name,
-      category: guessCategory(name),
+      category,
       checked: false,
       createdAt: Date.now() + changed, // keeps the order of a batch
       ...extra,
+      ...fields,
     }
     batch.set(doc(itemsRef(family)), item)
+    remember(batch, family, name, category, true)
     byName.set(key, item)
     changed++
   }
@@ -62,9 +94,31 @@ export const addItems = async (family, names, existingItems, extra = {}) => {
   return changed
 }
 
+// Puts items that are on the list but missing from the history into it (items added
+// before history existed), so they're suggested later too.
+export const rememberItems = async (family, items) => {
+  if (!items.length) return
+  const batch = writeBatch(db)
+  items.forEach((item) => remember(batch, family, item.name, item.category, false))
+  await batch.commit()
+}
+
 export const setChecked = (family, id, checked) => updateDoc(doc(itemsRef(family), id), { checked })
 
-export const setCategory = (family, id, category) => updateDoc(doc(itemsRef(family), id), { category })
+export const renameItem = async (family, item, name) => {
+  const batch = writeBatch(db)
+  batch.update(doc(itemsRef(family), item.id), { name: name.trim() })
+  remember(batch, family, name.trim(), item.category, false)
+  await batch.commit()
+}
+
+// Moving an item to another aisle also remembers that aisle for next time.
+export const setCategory = async (family, item, category) => {
+  const batch = writeBatch(db)
+  batch.update(doc(itemsRef(family), item.id), { category })
+  remember(batch, family, item.name, category, false)
+  await batch.commit()
+}
 
 export const removeItem = (family, id) => deleteDoc(doc(itemsRef(family), id))
 
@@ -82,4 +136,24 @@ export const clearChecked = async (family, items) => {
   await batch.commit()
 }
 
-export default { subscribeToItems, addItems, setChecked, setCategory, removeItem, setAllChecked, clearChecked }
+// Puts a person's new display name on every item they added.
+export const renameAuthor = async (family, userId, name) => {
+  const snapshot = await getDocs(query(itemsRef(family), where('addedBy.id', '==', userId)))
+  if (snapshot.empty) return
+  const batch = writeBatch(db)
+  snapshot.docs.forEach((d) => batch.update(d.ref, { 'addedBy.name': name }))
+  await batch.commit()
+}
+
+export default {
+  subscribeToItems,
+  subscribeToHistory,
+  addItems,
+  rememberItems,
+  setChecked,
+  renameItem,
+  setCategory,
+  removeItem,
+  setAllChecked,
+  clearChecked,
+}

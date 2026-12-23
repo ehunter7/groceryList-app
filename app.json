@@ -5,7 +5,7 @@
     "scheme": "groceries",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "icon": "./app/assets/pizza.png",
     "ios": {
       "supportsTablet": true,

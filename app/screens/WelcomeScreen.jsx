@@ -4,7 +4,7 @@ import { ChefHat } from 'lucide-react-native'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import { THEME } from '@/lib/theme'
+import { Icon } from '@/components/ui/icon'
 import Screen from '../components/Screen'
 import route from '../navigation/route'
 
@@ -13,7 +13,7 @@ function WelcomeScreen({ navigation }) {
     <Screen edges={['top', 'bottom']} className="justify-between p-6">
       <View className="flex-1 items-center justify-center gap-4">
         <View className="h-16 w-16 items-center justify-center rounded-2xl bg-primary">
-          <ChefHat color={THEME.primaryForeground} size={32} />
+          <Icon as={ChefHat} size={32} className="text-primary-foreground" />
         </View>
         <Text className="text-3xl font-bold tracking-tight">Family Recipes</Text>
         <Text className="text-center text-muted-foreground">

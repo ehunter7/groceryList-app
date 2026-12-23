@@ -1,20 +1,22 @@
-import React, { useContext, useState } from 'react'
+import React, { useContext, useLayoutEffect, useState } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
-import { ShoppingCart } from 'lucide-react-native'
+import { CalendarPlus, Pencil, ShoppingCart, UserRound } from 'lucide-react-native'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { THEME } from '@/lib/theme'
-import groceries from '../api/groceries'
-import AuthContext from '../auth/context'
-import { useGroceries } from '../groceries/GroceryContext'
-import routes from '../navigation/route'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Icon } from '@/components/ui/icon'
 import { Separator } from '@/components/ui/separator'
 import { Text } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
+import mealPlan from '../api/mealPlan'
+import AuthContext from '../auth/context'
+import IconButton from '../components/IconButton'
 import RecipeImage from '../components/RecipeImage'
+import routes from '../navigation/route'
+import { addDays, longWeekday, shortDate, toDayKey } from '../utility/dates'
+import { showMenu } from '../utility/menu'
 import { minutes } from '../utility/recipe'
 
 // Tracks which rows have been ticked off while cooking (not saved).
@@ -34,40 +36,52 @@ function Stat({ label, value }) {
 }
 
 function RecipeDetailsScreen({ route, navigation }) {
-  const recipe = route.params.recipe
+  const entry = route.params
+  const recipe = entry.recipe
+  const { user } = useContext(AuthContext)
   const prep = minutes(recipe.prepTime)
   const cook = minutes(recipe.cookTime)
   const ingredients = (recipe.ingredients ?? []).filter((item) => item.content?.trim())
   const instructions = (recipe.instructions ?? []).filter((item) => item.content?.trim())
   const [gotIngredient, toggleIngredient] = useChecklist()
   const [doneStep, toggleStep] = useChecklist()
-  const { user } = useContext(AuthContext)
-  const { items } = useGroceries()
-  const [adding, setAdding] = useState(false)
-  const toBuy = ingredients.filter((item, index) => !gotIngredient[`${item.step}-${index}`])
+  const isAuthor = !!entry.addedBy?.id && entry.addedBy.id === user.id
 
-  const handleAddToList = async () => {
-    setAdding(true)
-    try {
-      const added = await groceries.addItems(
-        user.family,
-        toBuy.map((item) => item.content),
-        items,
-        { recipeTitle: recipe.title },
-      )
-      Alert.alert(
-        'Grocery list updated',
-        added ? `Added ${added} item${added === 1 ? '' : 's'}.` : 'Everything was already on the list.',
-        [
-          { text: 'OK' },
-          { text: 'View list', onPress: () => navigation.navigate(routes.GROCERIES) },
-        ],
-      )
-    } catch (error) {
-      Alert.alert('Could not add to the list', 'Check your connection and try again.')
-    } finally {
-      setAdding(false)
-    }
+  // Only the person who added a recipe can edit it.
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: isAuthor
+        ? () => (
+            <IconButton
+              variant="secondary"
+              onPress={() => navigation.navigate(routes.RECIPE_EDIT, { entry })}
+              accessibilityLabel="Edit recipe"
+            >
+              <Icon as={Pencil} size={16} />
+            </IconButton>
+          )
+        : undefined,
+    })
+  }, [isAuthor, entry])
+
+  // Pick one of the next 7 days, starting today.
+  const handleAddToPlan = () => {
+    const days = Array.from({ length: 7 }, (_, i) => addDays(new Date(), i))
+    showMenu({
+      title: `Plan "${recipe.title}"`,
+      options: days.map((day, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${longWeekday(day)}, ${shortDate(day)}`)),
+      onSelect: async (index) => {
+        try {
+          await mealPlan.addToPlan(user.family, toDayKey(days[index]), entry, user)
+          Alert.alert('Added to meal plan', undefined, [
+            { text: 'OK' },
+            { text: 'View plan', onPress: () => navigation.navigate(routes.MEAL_PLAN) },
+          ])
+        } catch (error) {
+          Alert.alert('Could not update the plan', 'Check your connection and try again.')
+        }
+      },
+    })
   }
 
   return (
@@ -76,15 +90,38 @@ function RecipeDetailsScreen({ route, navigation }) {
 
       <View className="gap-6 px-4 pb-10 pt-5">
         <View className="gap-2">
-          {recipe.category?.label ? (
-            <Badge variant="secondary" className="self-start">
-              <Text>{recipe.category.label}</Text>
-            </Badge>
-          ) : null}
+          <View className="flex-row flex-wrap items-center gap-2">
+            {recipe.category?.label ? (
+              <Badge variant="secondary">
+                <Text>{recipe.category.label}</Text>
+              </Badge>
+            ) : null}
+            {entry.addedBy?.name ? (
+              <View className="flex-row items-center gap-1">
+                <Icon as={UserRound} size={13} className="text-muted-foreground" />
+                <Text className="text-xs text-muted-foreground">Added by {entry.addedBy.name}</Text>
+              </View>
+            ) : null}
+          </View>
           <Text className="text-3xl font-bold tracking-tight">{recipe.title}</Text>
           {recipe.description ? (
             <Text className="text-base leading-6 text-muted-foreground">{recipe.description}</Text>
           ) : null}
+        </View>
+
+        <View className="flex-row gap-2">
+          <Button variant="outline" className="flex-1" onPress={handleAddToPlan}>
+            <Icon as={CalendarPlus} size={16} />
+            <Text>Add to plan</Text>
+          </Button>
+          <Button
+            className="flex-1"
+            disabled={ingredients.length === 0}
+            onPress={() => navigation.navigate(routes.ADD_TO_LIST, { recipeIds: [entry.id] })}
+          >
+            <Icon as={ShoppingCart} size={16} />
+            <Text>Add to list</Text>
+          </Button>
         </View>
 
         {prep + cook > 0 ? (
@@ -124,21 +161,6 @@ function RecipeDetailsScreen({ route, navigation }) {
               })
             )}
           </CardContent>
-          {ingredients.length > 0 ? (
-            <CardFooter className="flex-col items-stretch gap-2">
-              <Button disabled={toBuy.length === 0 || adding} onPress={handleAddToList}>
-                <ShoppingCart color={THEME.primaryForeground} size={16} />
-                <Text>
-                  {toBuy.length === ingredients.length
-                    ? 'Add all to grocery list'
-                    : `Add ${toBuy.length} to grocery list`}
-                </Text>
-              </Button>
-              <Text className="text-center text-xs text-muted-foreground">
-                Tick anything you already have and it won't be added.
-              </Text>
-            </CardFooter>
-          ) : null}
         </Card>
 
         <Card className="gap-4">

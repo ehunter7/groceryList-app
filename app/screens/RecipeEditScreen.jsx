@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react'
+import React, { useContext, useLayoutEffect, useState } from 'react'
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useFormikContext } from 'formik'
 import * as Yup from 'yup'
@@ -6,11 +6,12 @@ import { Plus, X } from 'lucide-react-native'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Text } from '@/components/ui/text'
 import { Textarea } from '@/components/ui/textarea'
-import { THEME } from '@/lib/theme'
+import { useThemeColors } from '@/lib/theme'
 import API from '../api/api'
 import AuthContext from '../auth/context'
 import AppForm from '../components/forms/AppForm'
@@ -29,18 +30,19 @@ const validationSchema = Yup.object().shape({
   image: Yup.string().label('Image'),
 })
 
-const initialValues = {
-  title: '',
-  description: '',
-  category: null,
-  image: '',
-  prepTime: '',
-  cookTime: '',
-}
-
 const emptyStep = (step) => ({ step, content: '' })
 // Keep step numbers 1..n after a row is removed.
 const renumber = (list) => list.map((item, index) => ({ ...item, step: index + 1 }))
+const stepsOrEmpty = (list) => (list?.length ? renumber(list) : [emptyStep(1)])
+
+const formValues = (recipe = {}) => ({
+  title: recipe.title ?? '',
+  description: recipe.description ?? '',
+  category: recipe.category ? { label: recipe.category.label, value: recipe.category.value } : null,
+  image: recipe.image ?? '',
+  prepTime: recipe.prepTime ? String(recipe.prepTime) : '',
+  cookTime: recipe.cookTime ? String(recipe.cookTime) : '',
+})
 
 function CategoryField() {
   const { values, setFieldValue } = useFormikContext()
@@ -48,7 +50,7 @@ function CategoryField() {
     <View className="gap-2">
       <Label>Category</Label>
       <View className="flex-row flex-wrap gap-2">
-        {categories.map(({ label, value, Icon }) => {
+        {categories.map(({ label, value, Icon: CategoryIcon }) => {
           const active = values.category?.value === value
           return (
             <Button
@@ -58,7 +60,7 @@ function CategoryField() {
               className="rounded-full"
               onPress={() => setFieldValue('category', active ? null : { label, value })}
             >
-              <Icon color={active ? THEME.primaryForeground : THEME.foreground} size={14} />
+              <Icon as={CategoryIcon} size={14} />
               <Text>{label}</Text>
             </Button>
           )
@@ -70,6 +72,7 @@ function CategoryField() {
 
 // Editable list of ingredients or steps with add/remove.
 function StepList({ title, description, items, setItems, placeholder, multiline, addLabel }) {
+  const colors = useThemeColors()
   const Field = multiline ? Textarea : Input
   const update = (index, content) =>
     setItems((list) => list.map((item, i) => (i === index ? { ...item, content } : item)))
@@ -92,6 +95,7 @@ function StepList({ title, description, items, setItems, placeholder, multiline,
               value={item.content}
               onChangeText={(text) => update(index, text)}
               placeholder={placeholder}
+              placeholderTextColor={colors.mutedForeground}
               maxLength={1000}
               returnKeyType={multiline ? 'default' : 'done'}
               numberOfLines={multiline ? 4 : undefined}
@@ -102,7 +106,7 @@ function StepList({ title, description, items, setItems, placeholder, multiline,
               accessibilityLabel={`Remove ${title.toLowerCase()} ${index + 1}`}
               className="mt-1.5 h-8 w-8 items-center justify-center rounded-md active:bg-accent"
             >
-              <X color={THEME.mutedForeground} size={16} />
+              <Icon as={X} size={16} className="text-muted-foreground" />
             </Pressable>
           </View>
         ))}
@@ -111,7 +115,7 @@ function StepList({ title, description, items, setItems, placeholder, multiline,
           className="mt-1"
           onPress={() => setItems((list) => [...list, emptyStep(list.length + 1)])}
         >
-          <Plus color={THEME.foreground} size={16} />
+          <Icon as={Plus} size={16} />
           <Text>{addLabel}</Text>
         </Button>
       </CardContent>
@@ -119,58 +123,84 @@ function StepList({ title, description, items, setItems, placeholder, multiline,
   )
 }
 
-function RecipeEditScreen({ navigation }) {
-  const [instructions, setInstructions] = useState([emptyStep(1)])
-  const [ingredients, setIngredients] = useState([emptyStep(1)])
+// Adds a recipe, or edits one when opened with { entry } (only offered to its author).
+function RecipeEditScreen({ navigation, route: screenRoute }) {
+  const editing = screenRoute.params?.entry
+  const [instructions, setInstructions] = useState(stepsOrEmpty(editing?.recipe.instructions))
+  const [ingredients, setIngredients] = useState(stepsOrEmpty(editing?.recipe.ingredients))
   const [uploadVisible, setUploadVisible] = useState(false)
   const [progress, setProgress] = useState(0)
+  const [saved, setSaved] = useState(null)
   const { user, setRecipes } = useContext(AuthContext)
 
-  const handleSubmit = async (recipe, { resetForm }) => {
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: editing ? 'Edit recipe' : 'New recipe' })
+  }, [editing])
+
+  const handleSubmit = async (values) => {
+    const recipe = {
+      ...values,
+      title: values.title.trim(),
+      // Skip rows left blank so the recipe doesn't show empty steps
+      ingredients: renumber(ingredients.filter((item) => item.content.trim())),
+      instructions: renumber(instructions.filter((item) => item.content.trim())),
+    }
+
+    await save(recipe)
+  }
+
+  const save = async (recipe) => {
     setProgress(0)
     setUploadVisible(true)
-
     try {
-      const recipes = await API.addRecipe(
-        {
-          ...recipe,
-          title: recipe.title.trim(),
-          // Skip rows left blank so the recipe doesn't show empty steps
-          ingredients: renumber(ingredients.filter((item) => item.content.trim())),
-          instructions: renumber(instructions.filter((item) => item.content.trim())),
-        },
-        user.family,
-      )
+      const recipes = editing
+        ? await API.updateRecipe(editing.id, recipe, user.family)
+        : await API.addRecipe(recipe, user.family, { id: user.id, name: user.name })
       setRecipes(recipes)
+      setSaved(editing ? recipes.find((entry) => entry.id === editing.id) : null)
       setProgress(1)
-      resetForm()
-      setIngredients([emptyStep(1)])
-      setInstructions([emptyStep(1)])
     } catch (error) {
       setUploadVisible(false)
-      Alert.alert('Could not save recipe', 'Please try again.')
+      // The photo is uploaded first, so a storage error means nothing was saved yet.
+      // Offer to keep the recipe without the new photo (when editing, keep the old one).
+      if (String(error.code).startsWith('storage/')) {
+        const previous = editing?.recipe.image
+        const fallbackImage = previous && /^https?:\/\//.test(previous) ? previous : ''
+        Alert.alert(
+          "Photo couldn't be uploaded",
+          fallbackImage
+            ? 'Save your changes and keep the previous photo?'
+            : 'Save the recipe without a photo? You can add one later by editing it.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: fallbackImage ? 'Save, keep old photo' : 'Save without photo', onPress: () => save({ ...recipe, image: fallbackImage }) },
+          ],
+        )
+        return
+      }
+      Alert.alert('Could not save recipe', error.message || 'Please try again.')
     }
   }
 
+  // After the check-mark animation: back to the updated recipe, or to the list.
   const handleDone = () => {
     setUploadVisible(false)
-    navigation.navigate(route.FEED)
+    if (saved) navigation.popTo(route.RECIPE_DETAILS, saved)
+    else navigation.popTo(route.RECIPES)
   }
 
   return (
-    <Screen>
+    <Screen edges={[]}>
       <UploadScreen onDone={handleDone} progress={progress} visible={uploadVisible} />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <AppForm initialValues={initialValues} onSubmit={handleSubmit} validationSchema={validationSchema}>
+        <AppForm initialValues={formValues(editing?.recipe)} onSubmit={handleSubmit} validationSchema={validationSchema}>
           <ScrollView
-            contentContainerClassName="gap-6 px-4 pb-10"
+            className="flex-1"
+            contentContainerClassName="gap-6 px-4 pb-10 pt-4"
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
           >
-            <View className="gap-1 pt-2">
-              <Text className="text-3xl font-bold tracking-tight">New recipe</Text>
-              <Text className="text-sm text-muted-foreground">Only the name is required.</Text>
-            </View>
+            {!editing ? <Text className="text-sm text-muted-foreground">Only the name is required.</Text> : null}
 
             <FormImagePicker name="image" />
 
@@ -224,7 +254,7 @@ function RecipeEditScreen({ navigation }) {
               multiline
             />
 
-            <SubmitButton title="Save recipe" />
+            <SubmitButton title={editing ? 'Save changes' : 'Save recipe'} />
           </ScrollView>
         </AppForm>
       </KeyboardAvoidingView>

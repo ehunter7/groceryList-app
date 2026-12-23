@@ -1,18 +1,19 @@
 import React from 'react'
-import { Keyboard, TouchableWithoutFeedback, View } from 'react-native'
+import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { cn } from '@/lib/utils'
-import { THEME } from '@/lib/theme'
+import { useThemeColors } from '@/lib/theme'
 
 // Safe-area page wrapper. Screens under a native header pass edges={[]}; the tab bar
-// already handles the bottom inset. Tapping outside a text field closes the keyboard.
+// already handles the bottom inset. Pages scroll inside a ScrollView/FlatList with
+// keyboardShouldPersistTaps="handled", which closes the keyboard on taps outside a
+// field (no touch wrapper here: wrapping a ScrollView in one can stop it scrolling).
 function Screen({ children, className, edges = ['top'] }) {
+  const colors = useThemeColors()
   return (
-    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: THEME.background }}>
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <View className={cn('flex-1 bg-background', className)}>{children}</View>
-      </TouchableWithoutFeedback>
+    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: colors.background }}>
+      <View className={cn('flex-1 bg-background', className)}>{children}</View>
     </SafeAreaView>
   )
 }
