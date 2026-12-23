@@ -1,39 +1,81 @@
+import "./global.css";
+import React, { useEffect, useState } from "react";
+import { PortalHost } from "@rn-primitives/portal";
+import { onAuthStateChanged } from "firebase/auth";
+import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
-import { StyleSheet, Text, View } from "react-native";
-//require("dotenv").config();
-// import * as firebase from "firebase";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
-// // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-// const firebaseConfig = {
-//   apiKey: process.env.API_KEY,
-//   authDomain: process.env.AUTH_DOMAIN,
-//   projectId: process.env.PROJECT_ID,
-//   storageBucket: process.env.STORAGE_BUCKET,
-//   messagingSenderId: process.env.MESSAGING_SENDER_ID,
-//   appId: process.env.APP_ID,
-//   measurementId: process.env.MEASUREMENT_ID,
-// };
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-// if (firebase.apps.length === 0) {
-//   firebase.initializeApp(firebaseConfig);
-// }
-
-import Cart from "./app/screens/Cart";
-import Screen from "./app/components/Screen";
+import { auth } from "./firebase";
+import {
+  DEFAULT_FAMILY,
+  GUEST_FAMILY_KEY,
+  REQUIRE_LOGIN,
+} from "./app/config/login";
+import api from "./app/api/api";
+import ActivityIndicator from "./app/components/ActivityIndicator";
+import AuthContext from "./app/auth/context";
+import AuthNavigator from "./app/navigation/AuthNavigator";
+import AppNavigator from "./app/navigation/AppNavigator";
+import { NAV_THEME } from "./lib/theme";
 
 export default function App() {
+  const [user, setUser] = useState();
+  const [recipes, setRecipes] = useState([]);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
+  // Single source of truth for sign-in: covers app launch (restored session),
+  // login, registration and logout.
+  useEffect(() => {
+    if (!REQUIRE_LOGIN) {
+      AsyncStorage.getItem(GUEST_FAMILY_KEY)
+        .catch(() => null)
+        .then((saved) => {
+          setUser({ id: null, email: "Guest", family: saved || DEFAULT_FAMILY });
+          setCheckingAuth(false);
+        });
+      return;
+    }
+
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        const families = await api.getFamily(firebaseUser.uid);
+        let family = families[0];
+        // New accounts (and older accounts that never got one) start with their own family.
+        if (!family) {
+          await api.createFamilyForNewUser(firebaseUser);
+          family = firebaseUser.email;
+        }
+        setUser({
+          id: firebaseUser.uid,
+          email: firebaseUser.email,
+          family,
+        });
+      } else {
+        setUser(null);
+        setRecipes([]);
+      }
+      setCheckingAuth(false);
+    });
+
+    return unsubscribe;
+  }, []);
+
   return (
-    <Screen>
-      <Cart />
-    </Screen>
+    <SafeAreaProvider>
+      <AuthContext.Provider value={{ user, setUser, recipes, setRecipes }}>
+        <StatusBar style="dark" />
+        {checkingAuth ? (
+          <ActivityIndicator visible />
+        ) : (
+          <NavigationContainer theme={NAV_THEME}>
+            {user ? <AppNavigator /> : <AuthNavigator />}
+          </NavigationContainer>
+        )}
+        <PortalHost />
+      </AuthContext.Provider>
+    </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});

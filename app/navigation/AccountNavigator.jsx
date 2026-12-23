@@ -1,0 +1,21 @@
+import React from 'react'
+import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import AccountScreen from '../screens/AccountScreen'
+import FamilyScreen from '../screens/FamilyScreen'
+import route from './route'
+import { stackScreenOptions } from './stackOptions'
+
+const Stack = createNativeStackNavigator()
+
+const AccountNavigator = () => (
+  <Stack.Navigator screenOptions={stackScreenOptions}>
+    <Stack.Screen name={route.ACCOUNT_HOME} component={AccountScreen} options={{ headerShown: false }} />
+    <Stack.Screen
+      name={route.FAMILY}
+      component={FamilyScreen}
+      options={{ title: 'Family', headerBackTitle: 'Account' }}
+    />
+  </Stack.Navigator>
+)
+
+export default AccountNavigator
