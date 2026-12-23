@@ -1,21 +1,20 @@
 import React from 'react'
-import { SafeAreaView, StyleSheet, View } from 'react-native'
-import Constants from 'expo-constants'
+import { Keyboard, TouchableWithoutFeedback, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 
-export default function Screen({ children, style }) {
+import { cn } from '@/lib/utils'
+import { THEME } from '@/lib/theme'
+
+// Safe-area page wrapper. Screens under a native header pass edges={[]}; the tab bar
+// already handles the bottom inset. Tapping outside a text field closes the keyboard.
+function Screen({ children, className, edges = ['top'] }) {
   return (
-    <SafeAreaView style={[styles.screen, style]}>
-      <View style={[styles.view, style]}>{children}</View>
+    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: THEME.background }}>
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <View className={cn('flex-1 bg-background', className)}>{children}</View>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   )
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    paddingTop: Constants.statusBarHeight,
-    flex: 1,
-  },
-  view: {
-    flex: 1,
-  },
-})
+export default Screen

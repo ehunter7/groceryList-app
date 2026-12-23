@@ -1,32 +1,40 @@
 {
   "expo": {
-    "name": "GroceryList-app",
-    "slug": "GroceryList-app",
+    "name": "Groceries",
+    "slug": "Groceries",
+    "scheme": "groceries",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./app/assets/icon.png",
-    "splash": {
-      "image": "./app/assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
-    "updates": {
-      "fallbackToCacheTimeout": 0
-    },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "userInterfaceStyle": "light",
+    "icon": "./app/assets/pizza.png",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ehunter7.groceries"
     },
     "android": {
+      "package": "com.ehunter7.groceries",
       "adaptiveIcon": {
         "foregroundImage": "./app/assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
       }
     },
-    "web": {
-      "favicon": "./app/assets/favicon.png"
-    }
+    "plugins": [
+      "expo-status-bar",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./app/assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Groceries uses your photos so you can add a picture to a recipe."
+        }
+      ]
+    ]
   }
 }
