@@ -5,8 +5,6 @@ import {
   deleteField,
   doc,
   getDoc,
-  getDocs,
-  limit,
   onSnapshot,
   query,
   setDoc,
@@ -83,13 +81,6 @@ export const createFamily = async (name, user) => {
   return ref.id
 }
 
-const addMember = (spaceId, user, extra = {}) =>
-  updateDoc(spaceDoc(spaceId), {
-    memberIds: arrayUnion(user.id),
-    [`members.${user.id}`]: { name: user.name },
-    ...extra,
-  })
-
 // Joins the family an invite code belongs to. Returns its id.
 export const joinWithCode = async (rawCode, user) => {
   const code = normalizeCode(rawCode)
@@ -98,7 +89,11 @@ export const joinWithCode = async (rawCode, user) => {
   if (!invite.exists()) throw new Error("That code didn't match a family. Check it and try again.")
   const { spaceId } = invite.data()
   // joinCode lets the security rules check the person really had the code.
-  await addMember(spaceId, user, { joinCode: code })
+  await updateDoc(spaceDoc(spaceId), {
+    memberIds: arrayUnion(user.id),
+    [`members.${user.id}`]: { name: user.name },
+    joinCode: code,
+  })
   return spaceId
 }
 
@@ -126,20 +121,6 @@ export const renameSpace = (spaceId, name) => updateDoc(spaceDoc(spaceId), { nam
 export const renameMember = (spaces, userId, name) =>
   Promise.all(spaces.map((space) => updateDoc(spaceDoc(space.id), { [`members.${userId}.name`]: name })))
 
-// Phones that used the old shared "family" (before spaces) join the space the migration
-// script made from it. The first to arrive becomes its owner, if it has none.
-// Returns the space id, or null when there's no such space (migration not run yet).
-export const joinLegacyFamily = async (family, user) => {
-  const snapshot = await getDocs(query(spacesRef, where('legacyFamily', '==', family), limit(1)))
-  if (snapshot.empty) return null
-  const space = snapshot.docs[0]
-  const { memberIds = [], ownerId } = space.data()
-  if (!memberIds.includes(user.id)) {
-    await addMember(space.id, user, ownerId ? {} : { ownerId: user.id })
-  }
-  return space.id
-}
-
 export default {
   subscribeToMySpaces,
   createPersonalSpace,
@@ -149,5 +130,4 @@ export default {
   removeMember,
   renameSpace,
   renameMember,
-  joinLegacyFamily,
 }

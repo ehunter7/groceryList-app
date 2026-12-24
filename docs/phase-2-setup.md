@@ -14,9 +14,9 @@ need the Firebase console, so do them once you can sign in to Google again.
 
    Nothing old is changed or deleted, and running it again is safe.
 
-2. Open the app on each phone. Each phone joins the family it used before
-   (`highbeam@dev.com` unless it was switched), and the first phone to do so becomes that
-   family's owner, which lets it edit the old recipes that have no author.
+2. Open the app on each phone and join the family with its invite code
+   (Account → Spaces & families). New installs start with only a personal space.
+   See [testflight.md](testflight.md) for moving a person from Expo Go to TestFlight.
 
 ## Once you can sign in to Firebase
 

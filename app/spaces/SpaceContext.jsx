@@ -3,10 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import spacesApi, { isPersonal } from '../api/spaces'
 import AuthContext from '../auth/context'
-import { DEFAULT_FAMILY, GUEST_FAMILY_KEY, REQUIRE_LOGIN } from '../config/login'
 
 const CURRENT_KEY = 'currentSpaceId'
-const LEGACY_JOINED_KEY = 'legacyFamilyJoined'
 
 const SpaceContext = createContext({ spaces: [], space: null, spaceId: null, loading: true })
 
@@ -28,24 +26,15 @@ export function SpaceProvider({ children }) {
         setSpaces(list)
         if (!fromCache && !setup.current) {
           setup.current = true
-          firstSetup(list).catch((error) => console.warn('Space setup failed', error))
+          // First launch: everyone starts with a personal space and joins families by code.
+          if (!list.some(isPersonal)) {
+            spacesApi.createPersonalSpace(user).catch((error) => console.warn('Space setup failed', error))
+          }
         }
       },
       () => setSpaces((current) => current ?? []),
     )
   }, [user?.id])
-
-  // On the first up-to-date list: make the personal space if missing, and move a phone
-  // that used the old shared family into that family's space.
-  const firstSetup = async (list) => {
-    if (!list.some(isPersonal)) await spacesApi.createPersonalSpace(user)
-    if (REQUIRE_LOGIN || (await AsyncStorage.getItem(LEGACY_JOINED_KEY))) return
-    const family = (await AsyncStorage.getItem(GUEST_FAMILY_KEY)) || DEFAULT_FAMILY
-    const joinedId = await spacesApi.joinLegacyFamily(family, user)
-    if (!joinedId) return // not migrated yet; try again next launch
-    await AsyncStorage.setItem(LEGACY_JOINED_KEY, 'true')
-    switchSpace(joinedId)
-  }
 
   const switchSpace = (spaceId) => {
     setCurrentId(spaceId)
