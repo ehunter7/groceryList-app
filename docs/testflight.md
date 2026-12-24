@@ -26,8 +26,8 @@ Builds run on Expo's servers, so no Mac is needed. You need an Expo account
    Sign in with your Apple ID when asked, and accept the suggested answers so Expo creates
    the certificate, profile and App Store Connect key. Skip push notifications.
 
-If "Groceries" is taken on the App Store, Expo picks a similar name, which can be changed in
-App Store Connect. The name under the icon stays "Groceries".
+If "Longfire" is taken on the App Store, Expo picks a similar name, which can be changed in
+App Store Connect. The name under the icon stays "Longfire".
 
 ## Testers
 

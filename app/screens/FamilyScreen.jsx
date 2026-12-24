@@ -57,7 +57,7 @@ function FamilyScreen() {
 
   const shareCode = () =>
     Share.share({
-      message: `Join "${space.name}" in our recipe app: open Account → Spaces & families and enter the code ${formatCode(space.inviteCode)}`,
+      message: `Join "${space.name}" in Longfire: open Account → Spaces & families and enter the code ${formatCode(space.inviteCode)}`,
     })
 
   const resetCode = () =>

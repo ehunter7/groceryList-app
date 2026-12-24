@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Groceries",
+    "name": "Longfire",
     "slug": "Groceries",
     "scheme": "groceries",
     "version": "1.0.0",
@@ -35,9 +35,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Groceries uses your photos so you can add a picture to a recipe."
+          "photosPermission": "Longfire uses your photos so you can add a picture to a recipe."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "163fdc5c-561e-4d24-9605-1979317d97aa"
+      }
+    },
+    "owner": "highbeam"
   }
 }
