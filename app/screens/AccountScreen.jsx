@@ -1,7 +1,7 @@
-import React, { useContext } from 'react'
-import { Alert, Pressable, ScrollView, View } from 'react-native'
+import React from 'react'
+import { Pressable, ScrollView, View } from 'react-native'
 import { signOut } from 'firebase/auth'
-import { BookOpen, CalendarDays, ChevronRight, LogOut, Pencil, Users } from 'lucide-react-native'
+import { BookOpen, CalendarDays, ChevronRight, House, LogOut, Pencil, UserRound, Users } from 'lucide-react-native'
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Card } from '@/components/ui/card'
@@ -10,16 +10,14 @@ import { Separator } from '@/components/ui/separator'
 import { Text } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
 import { auth } from '../../firebase'
-import API from '../api/api'
-import { renameAuthor as renameGroceryAuthor } from '../api/groceries'
-import { renameAuthor as renamePlanAuthor } from '../api/mealPlan'
-import AuthContext from '../auth/context'
-import { saveDisplayName } from '../auth/preferences'
+import { isPersonal, spaceLabel } from '../api/spaces'
 import PageHeader from '../components/PageHeader'
 import Screen from '../components/Screen'
 import { REQUIRE_LOGIN } from '../config/login'
 import route from '../navigation/route'
-import { promptText } from '../utility/menu'
+import { useRecipes } from '../recipes/RecipesContext'
+import { useSpace } from '../spaces/SpaceContext'
+import { useEditName } from '../spaces/useEditName'
 
 function Row({ icon, title, detail, onPress, destructive }) {
   return (
@@ -37,72 +35,71 @@ function Row({ icon, title, detail, onPress, destructive }) {
 }
 
 function AccountScreen({ navigation }) {
-  const { user, setUser, recipes, setRecipes } = useContext(AuthContext)
-  const initials = user.name.slice(0, 2).toUpperCase()
-
-  // The name shown on recipes, plans and grocery items this person adds. Changing it
-  // also updates everything they already added (the lists update live).
-  const editName = () =>
-    promptText({
-      title: 'Your name',
-      message: 'Shown to your family on recipes and grocery items you add.',
-      defaultValue: user.name === 'Guest' ? '' : user.name,
-      onSubmit: async (name) => {
-        if (name === user.name) return
-        setUser({ ...user, name })
-        saveDisplayName(name)
-        try {
-          const [updatedRecipes] = await Promise.all([
-            API.renameRecipeAuthor(user.family, user.id, name),
-            renameGroceryAuthor(user.family, user.id, name),
-            renamePlanAuthor(user.family, user.id, name),
-          ])
-          setRecipes(updatedRecipes)
-        } catch (error) {
-          Alert.alert(
-            'Name saved',
-            "Some of the things you added earlier still show your old name. Check your connection and save your name again to retry.",
-          )
-        }
-      },
-    })
+  const { recipes } = useRecipes()
+  const { space, spaces, me, nameIn } = useSpace()
+  const editName = useEditName()
+  const initials = me.name.slice(0, 2).toUpperCase()
 
   return (
     <Screen>
       <ScrollView className="flex-1" contentContainerClassName="gap-6 px-4 pb-10">
         <PageHeader title="Account" />
 
-        <Pressable onPress={editName} className="flex-row items-center gap-4 active:opacity-70">
-          <Avatar alt={user.name} className="h-14 w-14">
+        <View className="flex-row items-center gap-4">
+          <Avatar alt={me.name} className="h-14 w-14">
             <AvatarFallback>
               <Text className="font-semibold">{initials}</Text>
             </AvatarFallback>
           </Avatar>
           <View className="flex-1">
             <Text className="text-lg font-semibold" numberOfLines={1}>
-              {user.name}
+              {me.name}
             </Text>
             <Text className="text-sm text-muted-foreground" numberOfLines={1}>
-              {user.email || `Family: ${user.family}`}
+              {me.email || `in ${spaceLabel(space)}`}
             </Text>
           </View>
-          <Icon as={Pencil} size={16} className="text-muted-foreground" />
-        </Pressable>
+        </View>
 
-        {user.name === 'Guest' ? (
-          <Pressable onPress={editName} className="rounded-xl border border-dashed border-border p-4 active:bg-accent">
-            <Text className="font-medium">Add your name</Text>
-            <Text className="text-sm text-muted-foreground">
-              So your family can see who added recipes and grocery items.
-            </Text>
-          </Pressable>
-        ) : null}
+        <View className="gap-2">
+          <Text className="text-sm font-semibold">Your names</Text>
+          <Text className="text-sm text-muted-foreground">
+            Use a different name in each space. It shows on what you add there.
+          </Text>
+          <Card className="gap-0 overflow-hidden py-0">
+            {spaces.map((s, index) => (
+              <View key={s.id}>
+                {index > 0 ? <Separator /> : null}
+                <Pressable
+                  onPress={() => editName(s)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit your name in ${spaceLabel(s)}, now ${nameIn(s)}`}
+                  className="flex-row items-center gap-3 px-4 py-3.5 active:bg-accent"
+                >
+                  <View className="h-8 w-8 items-center justify-center rounded-md bg-muted">
+                    <Icon as={isPersonal(s) ? UserRound : House} size={16} />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="font-medium" numberOfLines={1}>
+                      {nameIn(s) === 'Guest' ? 'Add your name' : nameIn(s)}
+                    </Text>
+                    <Text className="text-sm text-muted-foreground" numberOfLines={1}>
+                      {spaceLabel(s)}
+                    </Text>
+                  </View>
+                  <Icon as={Pencil} size={14} className="text-muted-foreground" />
+                  <Text className="text-sm text-muted-foreground">Edit</Text>
+                </Pressable>
+              </View>
+            ))}
+          </Card>
+        </View>
 
         <Card className="gap-0 overflow-hidden py-0">
           <Row
             icon={BookOpen}
             title="Recipes"
-            detail={`${recipes.length} saved`}
+            detail={`${recipes.length} in ${spaceLabel(space)}`}
             onPress={() => navigation.navigate(route.FEED, { screen: route.RECIPES })}
           />
           <Separator />
@@ -113,7 +110,12 @@ function AccountScreen({ navigation }) {
             onPress={() => navigation.navigate(route.FEED, { screen: route.MEAL_PLAN, initial: false })}
           />
           <Separator />
-          <Row icon={Users} title="Family" detail={user.family} onPress={() => navigation.navigate(route.FAMILY)} />
+          <Row
+            icon={Users}
+            title="Spaces & families"
+            detail={`${spaces.length - 1 === 1 ? '1 family' : `${spaces.length - 1} families`} · invite codes`}
+            onPress={() => navigation.navigate(route.FAMILY)}
+          />
         </Card>
 
         {REQUIRE_LOGIN ? (

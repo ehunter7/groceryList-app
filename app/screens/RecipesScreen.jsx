@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { ChefHat, LayoutGrid, List, Plus, Search } from 'lucide-react-native'
 
@@ -7,8 +7,7 @@ import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useThemeColors } from '@/lib/theme'
-import API from '../api/api'
-import AuthContext from '../auth/context'
+
 import { getRecipeLayout, saveRecipeLayout } from '../auth/preferences'
 import Card from '../components/Card'
 import IconButton from '../components/IconButton'
@@ -19,6 +18,8 @@ import TodayCard from '../components/TodayCard'
 import WeekStrip from '../components/WeekStrip'
 import { categories } from '../config/categories'
 import { useMealPlan } from '../mealPlan/MealPlanContext'
+import { useRecipes } from '../recipes/RecipesContext'
+
 import route from '../navigation/route'
 import { todayKey } from '../utility/dates'
 import { totalMinutes } from '../utility/recipe'
@@ -30,10 +31,9 @@ const RECENT = 'recent'
 function RecipesScreen({ navigation }) {
   const colors = useThemeColors()
   const { width } = useWindowDimensions()
-  const { user, recipes, setRecipes } = useContext(AuthContext)
+  const { recipes, loading, error } = useRecipes()
+
   const { recentRecipeIds } = useMealPlan()
-  const [error, setError] = useState(false)
-  const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState(null)
   const [layout, setLayout] = useState('list')
@@ -47,22 +47,6 @@ function RecipesScreen({ navigation }) {
     setLayout(next)
     saveRecipeLayout(next)
   }
-
-  const loadRecipes = async () => {
-    setLoading(true)
-    try {
-      setRecipes(await API.getRecipes(user.family))
-      setError(false)
-    } catch (e) {
-      setError(true)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    loadRecipes()
-  }, [user.family])
 
   // "Recent" lists recipes from past meal plans, most recently planned first;
   // otherwise newest first. Then the search box narrows it down.
@@ -102,7 +86,7 @@ function RecipesScreen({ navigation }) {
       <View className="px-4">
         <PageHeader
           title="Recipes"
-          subtitle={`${recipes.length} ${recipes.length === 1 ? 'recipe' : 'recipes'} · ${user.family}`}
+          subtitle={`${recipes.length} ${recipes.length === 1 ? 'recipe' : 'recipes'}`}
         >
           <IconButton onPress={toggleLayout} accessibilityLabel={isGrid ? 'Show as list' : 'Show as grid'}>
             <Icon as={isGrid ? List : LayoutGrid} size={18} />
@@ -156,10 +140,7 @@ function RecipesScreen({ navigation }) {
 
       {error ? (
         <View className="mx-4 flex-row items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 p-3">
-          <Text className="flex-1 text-sm text-destructive">Couldn't load your recipes.</Text>
-          <Button size="sm" variant="outline" onPress={loadRecipes}>
-            <Text>Retry</Text>
-          </Button>
+          <Text className="flex-1 text-sm text-destructive">Couldn't load recipes. Check your connection.</Text>
         </View>
       ) : null}
     </View>
@@ -198,8 +179,6 @@ function RecipesScreen({ navigation }) {
         contentContainerStyle={{ paddingBottom: 24, gap: isGrid ? GRID_GAP : 0 }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        refreshing={loading && recipes.length > 0}
-        onRefresh={loadRecipes}
         renderItem={({ item }) =>
           isGrid ? (
             <Pressable

@@ -1,4 +1,4 @@
-import React, { useContext, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Alert, FlatList, Pressable, View } from 'react-native'
 import { Search } from 'lucide-react-native'
 
@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useThemeColors } from '@/lib/theme'
 import mealPlan from '../api/mealPlan'
-import AuthContext from '../auth/context'
+import { useRecipes } from '../recipes/RecipesContext'
+import { useSpace } from '../spaces/SpaceContext'
 import RecipeImage from '../components/RecipeImage'
 import Screen from '../components/Screen'
 import { useMealPlan } from '../mealPlan/MealPlanContext'
@@ -18,7 +19,8 @@ import { fromDayKey, longWeekday, shortDate } from '../utility/dates'
 function PickRecipeScreen({ navigation, route }) {
   const colors = useThemeColors()
   const { day } = route.params
-  const { user, recipes } = useContext(AuthContext)
+  const { recipes } = useRecipes()
+  const { spaceId, me: user } = useSpace()
   const { recentRecipeIds } = useMealPlan()
   const [search, setSearch] = useState('')
   const [saving, setSaving] = useState(false)
@@ -41,7 +43,7 @@ function PickRecipeScreen({ navigation, route }) {
     if (saving) return
     setSaving(true)
     try {
-      await mealPlan.addToPlan(user.family, day, entry, user)
+      await mealPlan.addToPlan(spaceId, day, entry, user)
       navigation.goBack()
     } catch (error) {
       setSaving(false)

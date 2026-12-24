@@ -15,7 +15,7 @@ const AccountNavigator = () => {
       <Stack.Screen
         name={route.FAMILY}
         component={FamilyScreen}
-        options={{ title: 'Family', headerBackTitle: 'Account' }}
+        options={{ title: 'Spaces & families', headerBackTitle: 'Account' }}
       />
     </Stack.Navigator>
   )

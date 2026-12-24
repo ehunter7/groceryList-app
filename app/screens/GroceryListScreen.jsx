@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, SectionList, View } from 'react-native'
 import { ChevronDown, ChevronRight, History, Plus, ShoppingCart, Users } from 'lucide-react-native'
 
@@ -10,12 +10,13 @@ import { Text } from '@/components/ui/text'
 import { useThemeColors } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import groceries from '../api/groceries'
-import AuthContext from '../auth/context'
 import { getCartCollapsed, getShowAddedBy, saveCartCollapsed, saveShowAddedBy } from '../auth/preferences'
 import IconButton from '../components/IconButton'
 import PageHeader from '../components/PageHeader'
 import Screen from '../components/Screen'
+import { isPersonal, spaceLabel } from '../api/spaces'
 import { useGroceries } from '../groceries/GroceryContext'
+import { useSpace } from '../spaces/SpaceContext'
 import { GROCERY_CATEGORIES, normalizeName } from '../utility/groceryCategories'
 import { promptText, showMenu } from '../utility/menu'
 
@@ -42,13 +43,12 @@ function GroceryRow({ item, showAddedBy, onToggle, onLongPress }) {
 
 function GroceryListScreen() {
   const colors = useThemeColors()
-  const { user } = useContext(AuthContext)
   const { items, history, loading, error } = useGroceries()
   const [newItem, setNewItem] = useState('')
   const [showAddedBy, setShowAddedBy] = useState(true)
   const inputRef = useRef(null)
   const listRef = useRef(null)
-  const family = user.family
+  const { spaceId: family, space, me: user } = useSpace()
 
   const [cartCollapsed, setCartCollapsed] = useState(false)
 
@@ -162,7 +162,7 @@ function GroceryListScreen() {
     <View className="gap-4 px-4 pb-4">
       <PageHeader
         title="Groceries"
-        subtitle={items.length === 0 ? `Shared with ${family}` : `${remaining.length} left · ${checked.length} in cart`}
+        subtitle={items.length === 0 ? isPersonal(space) ? 'Just for you' : `Shared with ${spaceLabel(space)}` : `${remaining.length} left · ${checked.length} in cart`}
       >
         <IconButton
           variant={showAddedBy ? 'secondary' : 'outline'}

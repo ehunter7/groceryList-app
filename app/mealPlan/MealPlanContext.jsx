@@ -1,26 +1,26 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
 import mealPlan from '../api/mealPlan'
-import AuthContext from '../auth/context'
+import { useSpace } from '../spaces/SpaceContext'
 import { todayKey } from '../utility/dates'
 
 const MealPlanContext = createContext({ entries: [], loading: true, recentRecipeIds: [] })
 
-// One live subscription to the family's meal plan, shared by the recipes screen,
+// One live subscription to the current space's meal plan, shared by the recipes screen,
 // the plan screen and recipe details.
 export function MealPlanProvider({ children }) {
-  const { user } = useContext(AuthContext)
+  const { spaceId } = useSpace()
   const [state, setState] = useState({ entries: [], loading: true, error: null })
 
   useEffect(() => {
-    if (!user?.family) return undefined
+    if (!spaceId) return undefined
     setState({ entries: [], loading: true, error: null })
     return mealPlan.subscribeToPlan(
-      user.family,
+      spaceId,
       (entries) => setState({ entries, loading: false, error: null }),
       (error) => setState((current) => ({ ...current, loading: false, error })),
     )
-  }, [user?.family])
+  }, [spaceId])
 
   // Recipes from past and current days, most recently planned first.
   const recentRecipeIds = useMemo(() => {

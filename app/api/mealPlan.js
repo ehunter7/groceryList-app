@@ -1,6 +1,6 @@
 import {
   addDoc,
-  collection,
+
   deleteDoc,
   doc,
   getDocs,
@@ -12,10 +12,11 @@ import {
 } from 'firebase/firestore'
 
 import { db } from '../../firebase'
+import { spaceCollection } from './spaces'
 
-// One shared plan per family: mealPlans/{family}/entries/{entryId}, one document per
+// One shared plan per space: spaces/{spaceId}/mealPlan/{entryId}, one document per
 // recipe on a day, so several people can plan at once.
-const entriesRef = (family) => collection(db, 'mealPlans', family, 'entries')
+const entriesRef = (family) => spaceCollection(family, 'mealPlan')
 
 export const subscribeToPlan = (family, onChange, onError) =>
   onSnapshot(

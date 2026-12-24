@@ -1,4 +1,4 @@
-import React, { useContext, useLayoutEffect, useMemo, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useState } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, ShoppingCart } from 'lucide-react-native'
 
@@ -8,7 +8,8 @@ import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
 import mealPlan from '../api/mealPlan'
-import AuthContext from '../auth/context'
+import { useRecipes } from '../recipes/RecipesContext'
+import { useSpace } from '../spaces/SpaceContext'
 import IconButton from '../components/IconButton'
 import RecipeImage from '../components/RecipeImage'
 import Screen from '../components/Screen'
@@ -21,7 +22,8 @@ import { showMenu } from '../utility/menu'
 // Week-at-a-glance plan: add recipes to each day, open them, or send the week's
 // ingredients to the grocery list.
 function MealPlanScreen({ navigation }) {
-  const { user, recipes } = useContext(AuthContext)
+  const { recipes } = useRecipes()
+  const { spaceId } = useSpace()
   const { entries } = useMealPlan()
   const [weekStart, setWeekStart] = useState(startOfWeek())
   const days = weekDays(weekStart)
@@ -60,7 +62,7 @@ function MealPlanScreen({ navigation }) {
           return navigation.navigate(route.ADD_TO_LIST, { recipeIds: [planEntry.recipeId] })
         }
         mealPlan
-          .removeFromPlan(user.family, planEntry.id)
+          .removeFromPlan(spaceId, planEntry.id)
           .catch(() => Alert.alert('Could not update the plan', 'Check your connection and try again.'))
       },
     })

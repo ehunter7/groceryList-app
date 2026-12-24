@@ -1,6 +1,6 @@
-import React, { useContext, useLayoutEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useState } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
-import { CalendarPlus, Pencil, ShoppingCart, UserRound } from 'lucide-react-native'
+import { CalendarPlus, Ellipsis, ShoppingCart, UserRound } from 'lucide-react-native'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,11 +10,14 @@ import { Icon } from '@/components/ui/icon'
 import { Separator } from '@/components/ui/separator'
 import { Text } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
+import API from '../api/api'
 import mealPlan from '../api/mealPlan'
-import AuthContext from '../auth/context'
+import { spaceLabel } from '../api/spaces'
 import IconButton from '../components/IconButton'
 import RecipeImage from '../components/RecipeImage'
 import routes from '../navigation/route'
+import { useRecipes } from '../recipes/RecipesContext'
+import { useSpace } from '../spaces/SpaceContext'
 import { addDays, longWeekday, shortDate, toDayKey } from '../utility/dates'
 import { showMenu } from '../utility/menu'
 import { minutes } from '../utility/recipe'
@@ -36,33 +39,80 @@ function Stat({ label, value }) {
 }
 
 function RecipeDetailsScreen({ route, navigation }) {
-  const entry = route.params
+  const { recipes, loading } = useRecipes()
+  const { space, spaceId, spaces, me: user, nameIn } = useSpace()
+  // Follow the live copy, so edits (by anyone) show and a deleted recipe closes.
+  const live = recipes.find((item) => item.id === route.params.id)
+  const entry = live ?? route.params
   const recipe = entry.recipe
-  const { user } = useContext(AuthContext)
   const prep = minutes(recipe.prepTime)
   const cook = minutes(recipe.cookTime)
   const ingredients = (recipe.ingredients ?? []).filter((item) => item.content?.trim())
   const instructions = (recipe.instructions ?? []).filter((item) => item.content?.trim())
   const [gotIngredient, toggleIngredient] = useChecklist()
   const [doneStep, toggleStep] = useChecklist()
-  const isAuthor = !!entry.addedBy?.id && entry.addedBy.id === user.id
+  // The person who added a recipe can edit or delete it; recipes from before authors were
+  // recorded belong to the space's owner.
+  const canEdit = entry.addedBy?.id ? entry.addedBy.id === user.id : space?.ownerId === user.id
+  const otherSpaces = spaces.filter((s) => s.id !== spaceId)
 
-  // Only the person who added a recipe can edit it.
+  useEffect(() => {
+    if (!loading && !live) navigation.goBack()
+  }, [loading, !!live])
+
+  const copyTo = () =>
+    showMenu({
+      title: `Copy "${recipe.title}" to`,
+      options: otherSpaces.map(spaceLabel),
+      onSelect: async (index) => {
+        const target = otherSpaces[index]
+        try {
+          await API.copyRecipe(entry, target.id, { id: user.id, name: nameIn(target) })
+          Alert.alert('Recipe copied', `It's now in ${spaceLabel(target)} too.`)
+        } catch (error) {
+          Alert.alert('Could not copy the recipe', 'Check your connection and try again.')
+        }
+      },
+    })
+
+  const confirmDelete = () =>
+    Alert.alert('Delete this recipe?', `"${recipe.title}" will be removed for everyone in ${spaceLabel(space)}.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () =>
+          API.deleteRecipe(spaceId, entry.id).catch(() =>
+            Alert.alert('Could not delete the recipe', 'Check your connection and try again.'),
+          ),
+      },
+    ])
+
+  const actions = [
+    canEdit && { label: 'Edit recipe', run: () => navigation.navigate(routes.RECIPE_EDIT, { entry }) },
+    otherSpaces.length > 0 && { label: 'Copy to…', run: copyTo },
+    canEdit && { label: 'Delete recipe', run: confirmDelete, destructive: true },
+  ].filter(Boolean)
+
+  const openActions = () =>
+    showMenu({
+      title: recipe.title,
+      options: actions.map((action) => action.label),
+      destructiveIndex: actions.findIndex((action) => action.destructive),
+      onSelect: (index) => actions[index].run(),
+    })
+
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerRight: isAuthor
+      headerRight: actions.length
         ? () => (
-            <IconButton
-              variant="secondary"
-              onPress={() => navigation.navigate(routes.RECIPE_EDIT, { entry })}
-              accessibilityLabel="Edit recipe"
-            >
-              <Icon as={Pencil} size={16} />
+            <IconButton variant="secondary" onPress={openActions} accessibilityLabel="Recipe actions">
+              <Icon as={Ellipsis} size={16} />
             </IconButton>
           )
         : undefined,
     })
-  }, [isAuthor, entry])
+  }, [canEdit, entry, otherSpaces.length])
 
   // Pick one of the next 7 days, starting today.
   const handleAddToPlan = () => {
@@ -72,7 +122,7 @@ function RecipeDetailsScreen({ route, navigation }) {
       options: days.map((day, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${longWeekday(day)}, ${shortDate(day)}`)),
       onSelect: async (index) => {
         try {
-          await mealPlan.addToPlan(user.family, toDayKey(days[index]), entry, user)
+          await mealPlan.addToPlan(spaceId, toDayKey(days[index]), entry, user)
           Alert.alert('Added to meal plan', undefined, [
             { text: 'OK' },
             { text: 'View plan', onPress: () => navigation.navigate(routes.MEAL_PLAN) },
