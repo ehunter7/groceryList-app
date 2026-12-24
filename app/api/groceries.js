@@ -1,5 +1,5 @@
 import {
-  collection,
+
   deleteDoc,
   doc,
   getDocs,
@@ -13,16 +13,17 @@ import {
 } from 'firebase/firestore'
 
 import { db } from '../../firebase'
+import { spaceCollection } from './spaces'
 import { guessCategory, normalizeName } from '../utility/groceryCategories'
 
-// One shared list per family: groceryLists/{family}/items/{itemId}.
+// One shared list per space: spaces/{spaceId}/groceryItems/{itemId}.
 // One document per item, so two people editing at once never overwrite each other.
-const itemsRef = (family) => collection(db, 'groceryLists', family, 'items')
+const itemsRef = (family) => spaceCollection(family, 'groceryItems')
 
 // Everything the family has ever put on the list, kept after items are cleared:
-// groceryLists/{family}/history/{normalized name} = { name, category, count, lastUsed }.
+// spaces/{spaceId}/groceryHistory/{normalized name} = { name, category, count, lastUsed }.
 // Powers suggestions while typing and remembers each item's aisle.
-const historyRef = (family) => collection(db, 'groceryLists', family, 'history')
+const historyRef = (family) => spaceCollection(family, 'groceryHistory')
 const historyDoc = (family, name) => doc(historyRef(family), encodeURIComponent(normalizeName(name)))
 
 // Calls onChange with the family's items whenever anyone changes the list.

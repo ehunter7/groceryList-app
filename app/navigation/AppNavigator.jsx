@@ -5,6 +5,9 @@ import { BookOpen, ShoppingCart, User } from 'lucide-react-native'
 import GroceryListScreen from '../screens/GroceryListScreen'
 import { GroceryProvider, useGroceries } from '../groceries/GroceryContext'
 import { MealPlanProvider } from '../mealPlan/MealPlanContext'
+import { RecipesProvider } from '../recipes/RecipesContext'
+import { SpaceProvider, useSpace } from '../spaces/SpaceContext'
+import ActivityIndicator from '../components/ActivityIndicator'
 import FeedNavigator from './FeedNavigator'
 import AccountNavigator from './AccountNavigator'
 import route from './route'
@@ -57,12 +60,24 @@ function Tabs() {
   )
 }
 
+// Waits for the person's spaces (and makes their personal one on first launch).
+function SpaceGate({ children }) {
+  const { loading } = useSpace()
+  return loading ? <ActivityIndicator visible /> : children
+}
+
 const AppNavigator = () => (
-  <GroceryProvider>
-    <MealPlanProvider>
-      <Tabs />
-    </MealPlanProvider>
-  </GroceryProvider>
+  <SpaceProvider>
+    <SpaceGate>
+      <RecipesProvider>
+        <GroceryProvider>
+          <MealPlanProvider>
+            <Tabs />
+          </MealPlanProvider>
+        </GroceryProvider>
+      </RecipesProvider>
+    </SpaceGate>
+  </SpaceProvider>
 )
 
 export default AppNavigator

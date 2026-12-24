@@ -1,4 +1,4 @@
-import React, { useContext, useLayoutEffect, useState } from 'react'
+import React, { useLayoutEffect, useState } from 'react'
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useFormikContext } from 'formik'
 import * as Yup from 'yup'
@@ -13,7 +13,6 @@ import { Text } from '@/components/ui/text'
 import { Textarea } from '@/components/ui/textarea'
 import { useThemeColors } from '@/lib/theme'
 import API from '../api/api'
-import AuthContext from '../auth/context'
 import AppForm from '../components/forms/AppForm'
 import FormField from '../components/forms/FormField'
 import FormImagePicker from '../components/forms/FormImagePicker'
@@ -21,6 +20,7 @@ import SubmitButton from '../components/forms/SubmitButton'
 import Screen from '../components/Screen'
 import { categories } from '../config/categories'
 import route from '../navigation/route'
+import { useSpace } from '../spaces/SpaceContext'
 import UploadScreen from './UploadScreen'
 
 const validationSchema = Yup.object().shape({
@@ -131,7 +131,7 @@ function RecipeEditScreen({ navigation, route: screenRoute }) {
   const [uploadVisible, setUploadVisible] = useState(false)
   const [progress, setProgress] = useState(0)
   const [saved, setSaved] = useState(null)
-  const { user, setRecipes } = useContext(AuthContext)
+  const { spaceId, me: user } = useSpace()
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: editing ? 'Edit recipe' : 'New recipe' })
@@ -153,11 +153,10 @@ function RecipeEditScreen({ navigation, route: screenRoute }) {
     setProgress(0)
     setUploadVisible(true)
     try {
-      const recipes = editing
-        ? await API.updateRecipe(editing.id, recipe, user.family)
-        : await API.addRecipe(recipe, user.family, { id: user.id, name: user.name })
-      setRecipes(recipes)
-      setSaved(editing ? recipes.find((entry) => entry.id === editing.id) : null)
+      const entry = editing
+        ? await API.updateRecipe(spaceId, editing, recipe)
+        : await API.addRecipe(spaceId, recipe, { id: user.id, name: user.name })
+      setSaved(editing ? entry : null)
       setProgress(1)
     } catch (error) {
       setUploadVisible(false)

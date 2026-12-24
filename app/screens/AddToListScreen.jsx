@@ -1,4 +1,4 @@
-import React, { useContext, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Alert, Pressable, SectionList, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -7,7 +7,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Text } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
 import groceries from '../api/groceries'
-import AuthContext from '../auth/context'
+import { useRecipes } from '../recipes/RecipesContext'
+import { useSpace } from '../spaces/SpaceContext'
 import Screen from '../components/Screen'
 import { useGroceries } from '../groceries/GroceryContext'
 import route from '../navigation/route'
@@ -18,7 +19,8 @@ import { normalizeName } from '../utility/groceryCategories'
 // waiting on the list.
 function AddToListScreen({ navigation, route: screenRoute }) {
   const insets = useSafeAreaInsets()
-  const { user, recipes } = useContext(AuthContext)
+  const { recipes } = useRecipes()
+  const { spaceId, me: user } = useSpace()
   const { items, history } = useGroceries()
   const [saving, setSaving] = useState(false)
 
@@ -68,7 +70,7 @@ function AddToListScreen({ navigation, route: screenRoute }) {
         .filter((row) => selected.has(row.key))
         .map(({ name, recipeTitle }) => ({ name, recipeTitle }))
       const added = await groceries.addItems(
-        user.family,
+        spaceId,
         chosen,
         items,
         { addedBy: { id: user.id, name: user.name } },

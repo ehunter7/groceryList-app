@@ -1,0 +1,75 @@
+rules_version = '2';
+
+// Deploy only after anonymous sign-in is on and every phone has opened the app once
+// with USE_ANONYMOUS_AUTH = true (see docs/phase-2-setup.md). Until then phones aren't
+// signed in and these rules would lock them out.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function spaceData(spaceId) {
+      return get(/databases/$(database)/documents/spaces/$(spaceId)).data;
+    }
+    function isMember(spaceId) { return signedIn() && me() in spaceData(spaceId).memberIds; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    match /spaces/{spaceId} {
+      allow read: if signedIn() && me() in resource.data.memberIds;
+
+      // A personal space (fixed id, only you) or a family you start (you're the only member).
+      allow create: if signedIn()
+        && request.resource.data.ownerId == me()
+        && request.resource.data.memberIds == [me()]
+        && (request.resource.data.type == 'family'
+            || (request.resource.data.type == 'personal' && spaceId == 'personal_' + me()));
+
+      // Members of a family can rename it, change the code and add/remove members,
+      // but not change its type or owner. A personal space is only ever its owner's.
+      allow update: if signedIn() && (
+        (me() in resource.data.memberIds
+          && resource.data.type == 'family'
+          && !changed().hasAny(['type', 'ownerId', 'legacyFamily']))
+        || (resource.data.type == 'personal' && resource.data.ownerId == me()
+          && !changed().hasAny(['type', 'ownerId', 'memberIds']))
+        // Joining: someone outside adds only themselves, and only with the current code.
+        || (!(me() in resource.data.memberIds)
+          && resource.data.type == 'family'
+          && changed().hasOnly(['memberIds', 'members', 'joinCode'])
+          && request.resource.data.joinCode == resource.data.inviteCode
+          && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().union([me()].toSet())
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([me()]))
+      );
+
+      allow delete: if false;
+
+      // Recipes: any member adds them as themselves; only the author edits or deletes
+      // (or the space's owner, for old recipes with no author).
+      match /recipes/{recipeId} {
+        allow read: if isMember(spaceId);
+        allow create: if isMember(spaceId) && request.resource.data.addedBy.id == me();
+        allow update, delete: if isMember(spaceId) && (
+          ('addedBy' in resource.data && resource.data.addedBy.id == me())
+          || (!('addedBy' in resource.data) && spaceData(spaceId).ownerId == me())
+        );
+      }
+
+      // Grocery list, remembered items and meal plan: shared by all members.
+      match /{shared}/{docId} {
+        allow read, write: if shared in ['groceryItems', 'groceryHistory', 'mealPlan'] && isMember(spaceId);
+      }
+    }
+
+    // Anyone signed in can look up one code (not list them); only that family's members
+    // can make or retire its codes.
+    match /inviteCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && me() in getAfter(/databases/$(database)/documents/spaces/$(request.resource.data.spaceId)).data.memberIds;
+      allow delete: if isMember(resource.data.spaceId);
+    }
+
+    // Everything else, including the old family / families / groceryLists / mealPlans
+    // collections, is closed.
+  }
+}
