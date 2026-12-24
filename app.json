@@ -8,8 +8,11 @@
     "userInterfaceStyle": "automatic",
     "icon": "./app/assets/pizza.png",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.ehunter7.groceries"
+      "supportsTablet": false,
+      "bundleIdentifier": "com.ehunter7.groceries",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.ehunter7.groceries",
