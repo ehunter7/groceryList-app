@@ -31,7 +31,7 @@ export const saveColorScheme = (scheme) => set(KEYS.colorScheme, scheme)
 export const getRecipeLayout = () => get(KEYS.recipeLayout)
 export const saveRecipeLayout = (layout) => set(KEYS.recipeLayout, layout)
 
-export const getShowAddedBy = async () => (await get(KEYS.showAddedBy)) !== 'false'
+export const getShowAddedBy = async () => (await get(KEYS.showAddedBy)) === 'true'
 export const saveShowAddedBy = (show) => set(KEYS.showAddedBy, show ? 'true' : 'false')
 
 export const getCartCollapsed = async () => (await get(KEYS.cartCollapsed)) === 'true'

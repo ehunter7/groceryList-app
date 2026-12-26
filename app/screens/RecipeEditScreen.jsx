@@ -21,6 +21,7 @@ import Screen from '../components/Screen'
 import { categories } from '../config/categories'
 import route from '../navigation/route'
 import { useSpace } from '../spaces/SpaceContext'
+import { useWithName } from '../spaces/useEditName'
 import UploadScreen from './UploadScreen'
 
 const validationSchema = Yup.object().shape({
@@ -131,7 +132,8 @@ function RecipeEditScreen({ navigation, route: screenRoute }) {
   const [uploadVisible, setUploadVisible] = useState(false)
   const [progress, setProgress] = useState(0)
   const [saved, setSaved] = useState(null)
-  const { spaceId, me: user } = useSpace()
+  const { space, spaceId } = useSpace()
+  const withName = useWithName()
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: editing ? 'Edit recipe' : 'New recipe' })
@@ -146,16 +148,18 @@ function RecipeEditScreen({ navigation, route: screenRoute }) {
       instructions: renumber(instructions.filter((item) => item.content.trim())),
     }
 
-    await save(recipe)
+    // A new recipe shows who added it, so a guest is asked for a name first.
+    if (editing) await save(recipe)
+    else await withName(space, (author) => save(recipe, author))
   }
 
-  const save = async (recipe) => {
+  const save = async (recipe, author) => {
     setProgress(0)
     setUploadVisible(true)
     try {
       const entry = editing
         ? await API.updateRecipe(spaceId, editing, recipe)
-        : await API.addRecipe(spaceId, recipe, { id: user.id, name: user.name })
+        : await API.addRecipe(spaceId, recipe, author)
       setSaved(editing ? entry : null)
       setProgress(1)
     } catch (error) {
@@ -172,7 +176,7 @@ function RecipeEditScreen({ navigation, route: screenRoute }) {
             : 'Save the recipe without a photo? You can add one later by editing it.',
           [
             { text: 'Cancel', style: 'cancel' },
-            { text: fallbackImage ? 'Save, keep old photo' : 'Save without photo', onPress: () => save({ ...recipe, image: fallbackImage }) },
+            { text: fallbackImage ? 'Save, keep old photo' : 'Save without photo', onPress: () => save({ ...recipe, image: fallbackImage }, author) },
           ],
         )
         return

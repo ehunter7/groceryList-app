@@ -30,7 +30,7 @@ const db = getFirestore(
   }),
 )
 
-const COLLECTIONS = ['recipes', 'groceryItems', 'groceryHistory', 'mealPlan']
+const COLLECTIONS = ['recipes', 'groceryItems', 'groceryHistory', 'mealPlan', 'savedLists']
 const spaces = (await getDocs(collection(db, 'spaces'))).docs.map((d) => ({ id: d.id, ...d.data() }))
 const docsIn = async (spaceId, name) => (await getDocs(collection(db, 'spaces', spaceId, name))).docs
 const quit = (message) => {

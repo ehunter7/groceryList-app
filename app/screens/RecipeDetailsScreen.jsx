@@ -18,6 +18,7 @@ import RecipeImage from '../components/RecipeImage'
 import routes from '../navigation/route'
 import { useRecipes } from '../recipes/RecipesContext'
 import { useSpace } from '../spaces/SpaceContext'
+import { useWithName } from '../spaces/useEditName'
 import { addDays, longWeekday, shortDate, toDayKey } from '../utility/dates'
 import { showMenu } from '../utility/menu'
 import { minutes } from '../utility/recipe'
@@ -40,7 +41,8 @@ function Stat({ label, value }) {
 
 function RecipeDetailsScreen({ route, navigation }) {
   const { recipes, loading } = useRecipes()
-  const { space, spaceId, spaces, me: user, nameIn } = useSpace()
+  const { space, spaceId, spaces, me: user } = useSpace()
+  const withName = useWithName()
   // Follow the live copy, so edits (by anyone) show and a deleted recipe closes.
   const live = recipes.find((item) => item.id === route.params.id)
   const entry = live ?? route.params
@@ -64,14 +66,16 @@ function RecipeDetailsScreen({ route, navigation }) {
     showMenu({
       title: `Copy "${recipe.title}" to`,
       options: otherSpaces.map(spaceLabel),
-      onSelect: async (index) => {
+      onSelect: (index) => {
         const target = otherSpaces[index]
-        try {
-          await API.copyRecipe(entry, target.id, { id: user.id, name: nameIn(target) })
-          Alert.alert('Recipe copied', `It's now in ${spaceLabel(target)} too.`)
-        } catch (error) {
-          Alert.alert('Could not copy the recipe', 'Check your connection and try again.')
-        }
+        withName(target, async (author) => {
+          try {
+            await API.copyRecipe(entry, target.id, author)
+            Alert.alert('Recipe copied', `It's now in ${spaceLabel(target)} too.`)
+          } catch (error) {
+            Alert.alert('Could not copy the recipe', 'Check your connection and try again.')
+          }
+        })
       },
     })
 

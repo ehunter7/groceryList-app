@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import groceries from '../api/groceries'
 import { useRecipes } from '../recipes/RecipesContext'
 import { useSpace } from '../spaces/SpaceContext'
+import { useWithName } from '../spaces/useEditName'
 import Screen from '../components/Screen'
 import { useGroceries } from '../groceries/GroceryContext'
 import route from '../navigation/route'
@@ -20,7 +21,8 @@ import { normalizeName } from '../utility/groceryCategories'
 function AddToListScreen({ navigation, route: screenRoute }) {
   const insets = useSafeAreaInsets()
   const { recipes } = useRecipes()
-  const { spaceId, me: user } = useSpace()
+  const { space, spaceId } = useSpace()
+  const withName = useWithName()
   const { items, history } = useGroceries()
   const [saving, setSaving] = useState(false)
 
@@ -63,7 +65,7 @@ function AddToListScreen({ navigation, route: screenRoute }) {
   const allSelected = allRows.length > 0 && allRows.every((row) => selected.has(row.key))
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(allRows.map((row) => row.key)))
 
-  const handleAdd = async () => {
+  const handleAdd = async (addedBy) => {
     setSaving(true)
     try {
       const chosen = allRows
@@ -73,7 +75,7 @@ function AddToListScreen({ navigation, route: screenRoute }) {
         spaceId,
         chosen,
         items,
-        { addedBy: { id: user.id, name: user.name } },
+        { addedBy },
         history,
       )
       navigation.goBack()
@@ -82,7 +84,7 @@ function AddToListScreen({ navigation, route: screenRoute }) {
         added ? `Added ${added} item${added === 1 ? '' : 's'}.` : 'Everything was already on the list.',
         [
           { text: 'OK' },
-          { text: 'View list', onPress: () => navigation.navigate(route.GROCERIES_TAB) },
+          { text: 'View list', onPress: () => navigation.navigate(route.GROCERIES_TAB, { screen: route.GROCERIES, pop: true }) },
         ],
       )
     } catch (error) {
@@ -136,7 +138,7 @@ function AddToListScreen({ navigation, route: screenRoute }) {
         }}
       />
       <View className="border-t border-border bg-background px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
-        <Button size="lg" disabled={selected.size === 0 || saving} onPress={handleAdd}>
+        <Button size="lg" disabled={selected.size === 0 || saving} onPress={() => withName(space, handleAdd)}>
           <Text>
             {saving
               ? 'Adding…'

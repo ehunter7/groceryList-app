@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, SectionList, View } from 'react-native'
-import { ChevronDown, ChevronRight, History, Plus, ShoppingCart, Users } from 'lucide-react-native'
+import { Bookmark, ChevronDown, ChevronRight, History, Plus, ShoppingCart, Users } from 'lucide-react-native'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,6 +16,8 @@ import PageHeader from '../components/PageHeader'
 import Screen from '../components/Screen'
 import { isPersonal, spaceLabel } from '../api/spaces'
 import { useGroceries } from '../groceries/GroceryContext'
+import { useAddToList } from '../groceries/useAddToList'
+import route from '../navigation/route'
 import { useSpace } from '../spaces/SpaceContext'
 import { GROCERY_CATEGORIES, normalizeName } from '../utility/groceryCategories'
 import { promptText, showMenu } from '../utility/menu'
@@ -41,14 +43,15 @@ function GroceryRow({ item, showAddedBy, onToggle, onLongPress }) {
   )
 }
 
-function GroceryListScreen() {
+function GroceryListScreen({ navigation }) {
   const colors = useThemeColors()
   const { items, history, loading, error } = useGroceries()
   const [newItem, setNewItem] = useState('')
-  const [showAddedBy, setShowAddedBy] = useState(true)
+  const [showAddedBy, setShowAddedBy] = useState(false)
   const inputRef = useRef(null)
   const listRef = useRef(null)
-  const { spaceId: family, space, me: user } = useSpace()
+  const { spaceId: family, space } = useSpace()
+  const addToList = useAddToList()
 
   const [cartCollapsed, setCartCollapsed] = useState(false)
 
@@ -90,11 +93,11 @@ function GroceryListScreen() {
     promise.catch(() => Alert.alert('Could not update the list', 'Check your connection and try again.'))
 
   // A name added before keeps its remembered aisle (addItems looks it up in history).
+  // The box keeps its text until the item is really added (a guest is asked for a name).
   const addByName = (raw) => {
     const name = raw.trim()
     if (!name) return
-    setNewItem('')
-    run(groceries.addItems(family, [name], items, { addedBy: { id: user.id, name: user.name } }, history))
+    addToList([name], () => setNewItem(''))
   }
   const handleAdd = () => addByName(newItem)
 
@@ -216,18 +219,28 @@ function GroceryListScreen() {
         </View>
       ) : null}
 
-      {items.length > 0 ? (
-        <View className="flex-row gap-2">
-          <Button size="sm" variant="outline" onPress={() => run(groceries.setAllChecked(family, items, !allChecked))}>
-            <Text>{allChecked ? 'Uncheck all' : 'Check all'}</Text>
-          </Button>
+      <View className="w-full flex-row items-center justify-between gap-2">
+        <View className="flex-shrink flex-row flex-wrap gap-2">
+          {items.length > 0 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => run(groceries.setAllChecked(family, items, !allChecked))}
+            >
+              <Text>{allChecked ? 'Uncheck all' : 'Check all'}</Text>
+            </Button>
+          ) : null}
           {checked.length ? (
             <Button size="sm" variant="ghost" onPress={handleClearChecked}>
               <Text className="text-destructive">Clear checked</Text>
             </Button>
           ) : null}
         </View>
-      ) : null}
+        <Button size="sm" variant="outline" onPress={() => navigation.navigate(route.SAVED_LISTS)}>
+          <Icon as={Bookmark} size={14} />
+          <Text>Saved lists</Text>
+        </Button>
+      </View>
 
       {error ? <Text className="text-sm text-destructive">Couldn't load the list. Check your connection.</Text> : null}
     </View>
@@ -242,7 +255,7 @@ function GroceryListScreen() {
       </View>
       <Text className="font-semibold">Your list is empty</Text>
       <Text className="text-center text-sm text-muted-foreground">
-        Add items above, or open a recipe and tap "Add to list".
+        Add items above, use a saved list, or open a recipe and tap "Add to list".
       </Text>
     </View>
   )
