@@ -14,6 +14,8 @@ export default Object.freeze({
 
   // Groceries tab
   GROCERIES: 'Groceries',
+  SAVED_LISTS: 'SavedLists',
+  SAVED_LIST: 'SavedList',
 
   // Account tab
   ACCOUNT_HOME: 'AccountHome',

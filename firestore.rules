@@ -54,9 +54,9 @@ service cloud.firestore {
         );
       }
 
-      // Grocery list, remembered items and meal plan: shared by all members.
+      // Grocery list, remembered items, saved lists and meal plan: shared by all members.
       match /{shared}/{docId} {
-        allow read, write: if shared in ['groceryItems', 'groceryHistory', 'mealPlan'] && isMember(spaceId);
+        allow read, write: if shared in ['groceryItems', 'groceryHistory', 'mealPlan', 'savedLists'] && isMember(spaceId);
       }
     }
 

@@ -2,7 +2,6 @@ import React from 'react'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { BookOpen, ShoppingCart, User } from 'lucide-react-native'
 
-import GroceryListScreen from '../screens/GroceryListScreen'
 import { GroceryProvider, useGroceries } from '../groceries/GroceryContext'
 import { MealPlanProvider } from '../mealPlan/MealPlanContext'
 import { RecipesProvider } from '../recipes/RecipesContext'
@@ -10,6 +9,7 @@ import { SpaceProvider, useSpace } from '../spaces/SpaceContext'
 import ActivityIndicator from '../components/ActivityIndicator'
 import FeedNavigator from './FeedNavigator'
 import AccountNavigator from './AccountNavigator'
+import GroceriesNavigator from './GroceriesNavigator'
 import route from './route'
 import { useThemeColors } from '@/lib/theme'
 
@@ -40,7 +40,7 @@ function Tabs() {
       />
       <Tab.Screen
         name={route.GROCERIES_TAB}
-        component={GroceryListScreen}
+        component={GroceriesNavigator}
         options={{
           title: 'Groceries',
           tabBarIcon: ({ color, size }) => <ShoppingCart color={color} size={size - 2} />,
