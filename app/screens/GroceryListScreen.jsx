@@ -22,23 +22,34 @@ import { useSpace } from '../spaces/SpaceContext'
 import { GROCERY_CATEGORIES, normalizeName } from '../utility/groceryCategories'
 import { promptText, showMenu } from '../utility/menu'
 
+const UNDO_MS = 5000
+
+// Only the checkbox and wording (at least half the row) check an item off. The strip on
+// the right does nothing when tapped, so there's a safe place to scroll. Press and hold
+// works anywhere on the row.
 function GroceryRow({ item, showAddedBy, onToggle, onLongPress }) {
   const details = [showAddedBy && item.addedBy?.name, item.recipeTitle].filter(Boolean).join(' · ')
   return (
     <Pressable
-      onPress={onToggle}
       onLongPress={onLongPress}
-      className="flex-row items-center gap-3 border-b border-border bg-background px-4 py-3 active:bg-accent"
+      accessible={false}
+      className="flex-row border-b border-border bg-background"
     >
-      <Checkbox checked={item.checked} onCheckedChange={onToggle} />
-      <View className="flex-1">
-        <Text className={cn('text-base', item.checked && 'text-muted-foreground line-through')}>{item.name}</Text>
-        {details ? (
-          <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-            {details}
-          </Text>
-        ) : null}
-      </View>
+      <Pressable
+        onPress={onToggle}
+        onLongPress={onLongPress}
+        className="min-w-[50%] max-w-[80%] flex-row items-center gap-3 py-3 pl-4 pr-3 active:opacity-60"
+      >
+        <Checkbox checked={item.checked} onCheckedChange={onToggle} />
+        <View className="flex-shrink">
+          <Text className={cn('text-base', item.checked && 'text-muted-foreground line-through')}>{item.name}</Text>
+          {details ? (
+            <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+              {details}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
     </Pressable>
   )
 }
@@ -59,6 +70,14 @@ function GroceryListScreen({ navigation }) {
     getShowAddedBy().then(setShowAddedBy)
     getCartCollapsed().then(setCartCollapsed)
   }, [])
+
+  // The last item tapped, offered for undo for a few seconds: { id, checked, at }.
+  const [lastToggle, setLastToggle] = useState(null)
+  useEffect(() => {
+    if (!lastToggle) return undefined
+    const timer = setTimeout(() => setLastToggle(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [lastToggle])
 
   // Tap the "In cart" header to hide or show checked items; remembered on this phone.
   const toggleCart = () => {
@@ -91,6 +110,18 @@ function GroceryListScreen({ navigation }) {
 
   const run = (promise) =>
     promise.catch(() => Alert.alert('Could not update the list', 'Check your connection and try again.'))
+
+  const toggleItem = (item) => {
+    setLastToggle({ id: item.id, checked: !item.checked, at: Date.now() })
+    run(groceries.setChecked(family, item.id, !item.checked))
+  }
+
+  // Gone once the item is deleted, or someone has already changed it back.
+  const undoItem = lastToggle && items.find((i) => i.id === lastToggle.id && i.checked === lastToggle.checked)
+  const undoToggle = () => {
+    setLastToggle(null)
+    run(groceries.setChecked(family, undoItem.id, !undoItem.checked))
+  }
 
   // A name added before keeps its remembered aisle (addItems looks it up in history).
   // The box keeps its text until the item is really added (a guest is asked for a name).
@@ -271,7 +302,7 @@ function GroceryListScreen({ navigation }) {
         stickySectionHeadersEnabled
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerClassName="pb-8"
+        contentContainerClassName="pb-24"
         renderSectionHeader={({ section }) => {
           const content = (
             <>
@@ -308,7 +339,7 @@ function GroceryListScreen({ navigation }) {
           <GroceryRow
             item={item}
             showAddedBy={showAddedBy}
-            onToggle={() => run(groceries.setChecked(family, item.id, !item.checked))}
+            onToggle={() => toggleItem(item)}
             onLongPress={() => handleLongPress(item)}
           />
         )}
@@ -320,6 +351,21 @@ function GroceryListScreen({ navigation }) {
           ) : null
         }
       />
+      {undoItem ? (
+        <View className="absolute bottom-3 left-4 right-4 flex-row items-center gap-3 rounded-lg bg-foreground py-1 pl-4 pr-1 shadow-lg">
+          <Text className="flex-1 text-sm text-background" numberOfLines={1}>
+            {undoItem.checked ? `${undoItem.name} moved to cart` : `${undoItem.name} back on the list`}
+          </Text>
+          <Pressable
+            onPress={undoToggle}
+            accessibilityRole="button"
+            accessibilityLabel={`Undo ${undoItem.name}`}
+            className="min-h-11 justify-center px-4 active:opacity-60"
+          >
+            <Text className="font-semibold text-background">Undo</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </Screen>
   )
 }
