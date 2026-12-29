@@ -5,12 +5,14 @@ import { Bookmark, ChevronDown, ChevronRight, History, Plus, ShoppingCart, Users
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Icon } from '@/components/ui/icon'
-import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useThemeColors } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import groceries from '../api/groceries'
 import { getCartCollapsed, getShowAddedBy, saveCartCollapsed, saveShowAddedBy } from '../auth/preferences'
+import SparkBurst from '../components/effects/SparkBurst'
+import StrikeText from '../components/effects/StrikeText'
+import VanishInput from '../components/effects/VanishInput'
 import IconButton from '../components/IconButton'
 import PageHeader from '../components/PageHeader'
 import Screen from '../components/Screen'
@@ -23,6 +25,9 @@ import { GROCERY_CATEGORIES, normalizeName } from '../utility/groceryCategories'
 import { promptText, showMenu } from '../utility/menu'
 
 const UNDO_MS = 5000
+// How long a tapped item stays where it is, so the check-off animation can be seen.
+const HOLD_MS = 550
+const HINTS = ['Add an item, e.g. milk', 'Add eggs', 'Add something for dinner', 'Add coffee']
 
 // Only the checkbox and wording (at least half the row) check an item off. The strip on
 // the right does nothing when tapped, so there's a safe place to scroll. Press and hold
@@ -40,9 +45,11 @@ function GroceryRow({ item, showAddedBy, onToggle, onLongPress }) {
         onLongPress={onLongPress}
         className="min-w-[50%] max-w-[80%] flex-row items-center gap-3 py-3 pl-4 pr-3 active:opacity-60"
       >
-        <Checkbox checked={item.checked} onCheckedChange={onToggle} />
+        <SparkBurst active={item.checked}>
+          <Checkbox checked={item.checked} onCheckedChange={onToggle} />
+        </SparkBurst>
         <View className="flex-shrink">
-          <Text className={cn('text-base', item.checked && 'text-muted-foreground line-through')}>{item.name}</Text>
+          <StrikeText struck={item.checked}>{item.name}</StrikeText>
           {details ? (
             <Text className="text-xs text-muted-foreground" numberOfLines={1}>
               {details}
@@ -79,6 +86,20 @@ function GroceryListScreen({ navigation }) {
     return () => clearTimeout(timer)
   }, [lastToggle])
 
+  // Items just tapped keep their old place for a moment: { [id]: wasChecked }. Only where
+  // they show is held back; the change itself is saved right away.
+  const [held, setHeld] = useState({})
+  const holdTimers = useRef({})
+  useEffect(() => () => Object.values(holdTimers.current).forEach(clearTimeout), [])
+  const hold = (item) => {
+    setHeld((current) => ({ ...current, [item.id]: current[item.id] ?? item.checked }))
+    clearTimeout(holdTimers.current[item.id])
+    holdTimers.current[item.id] = setTimeout(() => {
+      delete holdTimers.current[item.id]
+      setHeld(({ [item.id]: _, ...rest }) => rest)
+    }, HOLD_MS)
+  }
+
   // Tap the "In cart" header to hide or show checked items; remembered on this phone.
   const toggleCart = () => {
     setCartCollapsed(!cartCollapsed)
@@ -95,23 +116,27 @@ function GroceryListScreen({ navigation }) {
 
   // Unchecked items grouped by aisle, then everything already in the cart.
   const sections = useMemo(() => {
+    const inCart = (item) => held[item.id] ?? item.checked
+    const toBuy = items.filter((item) => !inCart(item))
+    const cart = items.filter(inCart)
     const groups = GROCERY_CATEGORIES.map((category) => ({
       title: category,
-      data: remaining.filter(
+      data: toBuy.filter(
         (item) => (GROCERY_CATEGORIES.includes(item.category) ? item.category : 'Other') === category,
       ),
     })).filter((section) => section.data.length)
     // When collapsed the header stays (with its count) but the rows are hidden.
-    if (checked.length) {
-      groups.push({ title: 'In cart', data: cartCollapsed ? [] : checked, count: checked.length, collapsible: true })
+    if (cart.length) {
+      groups.push({ title: 'In cart', data: cartCollapsed ? [] : cart, count: cart.length, collapsible: true })
     }
     return groups
-  }, [items, cartCollapsed])
+  }, [items, held, cartCollapsed])
 
   const run = (promise) =>
     promise.catch(() => Alert.alert('Could not update the list', 'Check your connection and try again.'))
 
   const toggleItem = (item) => {
+    hold(item)
     setLastToggle({ id: item.id, checked: !item.checked, at: Date.now() })
     run(groceries.setChecked(family, item.id, !item.checked))
   }
@@ -125,10 +150,14 @@ function GroceryListScreen({ navigation }) {
 
   // A name added before keeps its remembered aisle (addItems looks it up in history).
   // The box keeps its text until the item is really added (a guest is asked for a name).
+  const [sent, setSent] = useState(null)
   const addByName = (raw) => {
     const name = raw.trim()
     if (!name) return
-    addToList([name], () => setNewItem(''))
+    addToList([name], () => {
+      setNewItem('')
+      setSent({ text: name, at: Date.now() })
+    })
   }
   const handleAdd = () => addByName(newItem)
 
@@ -211,15 +240,15 @@ function GroceryListScreen({ navigation }) {
       </PageHeader>
 
       <View className="flex-row gap-2">
-        <Input
+        <VanishInput
           ref={inputRef}
           value={newItem}
           onChangeText={setNewItem}
           onSubmitEditing={handleAdd}
           submitBehavior="submit"
           returnKeyType="done"
-          placeholder="Add an item, e.g. milk"
-          placeholderTextColor={colors.mutedForeground}
+          placeholders={HINTS}
+          sent={sent}
           autoCapitalize="none"
           className="flex-1"
         />
@@ -292,7 +321,7 @@ function GroceryListScreen({ navigation }) {
   )
 
   return (
-    <Screen>
+    <Screen glow>
       <SectionList
         ref={listRef}
         sections={sections}
