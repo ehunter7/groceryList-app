@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { useMealPlan } from '../mealPlan/MealPlanContext'
 import { todayKey } from '../utility/dates'
+import MovingBorder from './effects/MovingBorder'
 import RecipeImage from './RecipeImage'
 
 // "Today" card on the recipes page: today's planned meal as a big photo card that opens
@@ -35,7 +36,7 @@ function TodayCard({ onOpenEntry, onPlanToday }) {
   const [main, ...others] = meals
 
   return (
-    <View className="overflow-hidden rounded-xl border border-border bg-card">
+    <MovingBorder>
       <Pressable onPress={() => onOpenEntry(main)} className="active:opacity-80">
         <RecipeImage uri={main.recipeImage} className="h-40 w-full" />
         <View className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1">
@@ -66,7 +67,7 @@ function TodayCard({ onOpenEntry, onPlanToday }) {
           <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
         </Pressable>
       ))}
-    </View>
+    </MovingBorder>
   )
 }
 

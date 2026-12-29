@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react'
-import { Alert, Pressable, ScrollView, View } from 'react-native'
+import { Alert, Pressable, View } from 'react-native'
 import { CalendarPlus, Ellipsis, ShoppingCart, UserRound } from 'lucide-react-native'
 
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,10 @@ import { cn } from '@/lib/utils'
 import API from '../api/api'
 import mealPlan from '../api/mealPlan'
 import { spaceLabel } from '../api/spaces'
+import ParallaxHero from '../components/effects/ParallaxHero'
+import SparkBurst from '../components/effects/SparkBurst'
+import StepBeam from '../components/effects/StepBeam'
+import StrikeText from '../components/effects/StrikeText'
 import IconButton from '../components/IconButton'
 import RecipeImage from '../components/RecipeImage'
 import routes from '../navigation/route'
@@ -139,9 +143,7 @@ function RecipeDetailsScreen({ route, navigation }) {
   }
 
   return (
-    <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="never">
-      <RecipeImage uri={recipe.image} className="h-80 w-full" />
-
+    <ParallaxHero hero={<RecipeImage uri={recipe.image} className="h-full w-full" />}>
       <View className="gap-6 px-4 pb-10 pt-5">
         <View className="gap-2">
           <View className="flex-row flex-wrap items-center gap-2">
@@ -206,10 +208,12 @@ function RecipeDetailsScreen({ route, navigation }) {
                     onPress={() => toggleIngredient(key)}
                     className="flex-row items-center gap-3 py-2"
                   >
-                    <Checkbox checked={checked} onCheckedChange={() => toggleIngredient(key)} />
-                    <Text className={cn('flex-1 text-base', checked && 'text-muted-foreground line-through')}>
-                      {item.content}
-                    </Text>
+                    <SparkBurst active={checked}>
+                      <Checkbox checked={checked} onCheckedChange={() => toggleIngredient(key)} />
+                    </SparkBurst>
+                    <View className="flex-1">
+                      <StrikeText struck={checked}>{item.content}</StrikeText>
+                    </View>
                   </Pressable>
                 )
               })
@@ -221,26 +225,18 @@ function RecipeDetailsScreen({ route, navigation }) {
           <CardHeader>
             <CardTitle>Instructions</CardTitle>
           </CardHeader>
-          <CardContent className="gap-4">
+          <CardContent>
             {instructions.length === 0 ? (
               <Text className="text-sm text-muted-foreground">No steps listed.</Text>
             ) : (
               instructions.map((item, index) => {
                 const key = `${item.step}-${index}`
                 const done = !!doneStep[key]
+                const last = index === instructions.length - 1
                 return (
                   <Pressable key={key} onPress={() => toggleStep(key)} className="flex-row gap-3">
-                    <View
-                      className={cn(
-                        'h-7 w-7 items-center justify-center rounded-full border border-border',
-                        done && 'border-primary bg-primary',
-                      )}
-                    >
-                      <Text className={cn('text-sm font-semibold', done && 'text-primary-foreground')}>
-                        {index + 1}
-                      </Text>
-                    </View>
-                    <Text className={cn('flex-1 text-base leading-6', done && 'text-muted-foreground')}>
+                    <StepBeam number={index + 1} done={done} last={last} />
+                    <Text className={cn('flex-1 text-base leading-6', !last && 'pb-5', done && 'text-muted-foreground')}>
                       {item.content}
                     </Text>
                   </Pressable>
@@ -250,7 +246,7 @@ function RecipeDetailsScreen({ route, navigation }) {
           </CardContent>
         </Card>
       </View>
-    </ScrollView>
+    </ParallaxHero>
   )
 }
 

@@ -1,17 +1,18 @@
 import React from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import { Clock, UserRound } from 'lucide-react-native'
 
 import { Badge } from '@/components/ui/badge'
 import { Card as UICard } from '@/components/ui/card'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
+import TiltCard from './effects/TiltCard'
 import RecipeImage from './RecipeImage'
 
 // Recipe tile for the list view: photo, title, description, category, time and author.
 function Card({ title, subTitle, imageUrl, category, totalTime, addedBy, onPress }) {
   return (
-    <Pressable onPress={onPress} className="mb-4 active:opacity-80">
+    <TiltCard onPress={onPress} style={{ marginBottom: 16 }}>
       <UICard className="gap-0 overflow-hidden py-0">
         <RecipeImage uri={imageUrl} className="h-48 w-full" />
         <View className="gap-1.5 p-4">
@@ -44,7 +45,7 @@ function Card({ title, subTitle, imageUrl, category, totalTime, addedBy, onPress
           </View>
         </View>
       </UICard>
-    </Pressable>
+    </TiltCard>
   )
 }
 

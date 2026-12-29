@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, ScrollView, useWindowDimensions, View } from 'react-native'
 import { ChefHat, LayoutGrid, List, Plus, Search } from 'lucide-react-native'
 
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { useThemeColors } from '@/lib/theme'
 
 import { getRecipeLayout, saveRecipeLayout } from '../auth/preferences'
 import Card from '../components/Card'
+import TiltCard from '../components/effects/TiltCard'
 import IconButton from '../components/IconButton'
 import PageHeader from '../components/PageHeader'
 import RecipeImage from '../components/RecipeImage'
@@ -167,7 +168,7 @@ function RecipesScreen({ navigation }) {
     )
 
   return (
-    <Screen>
+    <Screen glow>
       <FlatList
         key={layout}
         data={visible}
@@ -181,14 +182,15 @@ function RecipesScreen({ navigation }) {
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) =>
           isGrid ? (
-            <Pressable
+            <TiltCard
               onPress={() => openRecipe(item)}
               accessibilityLabel={item.recipe.title}
-              className="active:opacity-80"
-              style={{ width: tileSize, height: tileSize }}
+              style={{ width: tileSize }}
             >
-              <RecipeImage uri={item.recipe.image} className="h-full w-full" iconSize={22} />
-            </Pressable>
+              <View style={{ width: tileSize, height: tileSize }}>
+                <RecipeImage uri={item.recipe.image} className="h-full w-full" iconSize={22} />
+              </View>
+            </TiltCard>
           ) : (
             <View className="px-4">
               <Card
