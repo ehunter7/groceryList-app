@@ -20,7 +20,7 @@ Builds run on Expo's servers, so no Mac is needed. You need an Expo account
 3. Build and send it to TestFlight:
 
    ```powershell
-   npx eas-cli@latest build --platform ios --profile production --auto-submit
+   npm run testflight
    ```
 
    Sign in with your Apple ID when asked, and accept the suggested answers so Expo creates
