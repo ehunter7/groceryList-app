@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, SectionList, View } from 'react-native'
+import { ActivityIndicator, Alert, Pressable, ScrollView, SectionList, View } from 'react-native'
 import { Bookmark, ChevronDown, ChevronRight, History, Plus, ShoppingCart, Users } from 'lucide-react-native'
 
 import { Button } from '@/components/ui/button'
@@ -18,10 +18,11 @@ import PageHeader from '../components/PageHeader'
 import Screen from '../components/Screen'
 import { isPersonal, spaceLabel } from '../api/spaces'
 import { useGroceries } from '../groceries/GroceryContext'
+import { searchHistory } from '../groceries/searchHistory'
 import { useAddToList } from '../groceries/useAddToList'
 import route from '../navigation/route'
 import { useSpace } from '../spaces/SpaceContext'
-import { GROCERY_CATEGORIES, normalizeName } from '../utility/groceryCategories'
+import { GROCERY_CATEGORIES } from '../utility/groceryCategories'
 import { promptText, showMenu } from '../utility/menu'
 
 const UNDO_MS = 5000
@@ -118,7 +119,8 @@ function GroceryListScreen({ navigation }) {
   const sections = useMemo(() => {
     const inCart = (item) => held[item.id] ?? item.checked
     const toBuy = items.filter((item) => !inCart(item))
-    const cart = items.filter(inCart)
+    // Last one in the cart first; items checked before checkedAt existed go last.
+    const cart = items.filter(inCart).sort((a, b) => (b.checkedAt ?? 0) - (a.checkedAt ?? 0))
     const groups = GROCERY_CATEGORIES.map((category) => ({
       title: category,
       data: toBuy.filter(
@@ -161,24 +163,8 @@ function GroceryListScreen({ navigation }) {
   }
   const handleAdd = () => addByName(newItem)
 
-  // Past items matching what's being typed: names starting with it first, then names
-  // with a word starting with it; most-used first. Items already waiting on the list
-  // are left out.
-  const suggestions = useMemo(() => {
-    const term = normalizeName(newItem)
-    if (!term) return []
-    const waiting = new Set(remaining.map((item) => normalizeName(item.name)))
-    return [...history.values()]
-      .map((entry) => {
-        const key = normalizeName(entry.name)
-        if (waiting.has(key)) return null
-        const rank = key.startsWith(term) ? 0 : key.split(' ').some((word) => word.startsWith(term)) ? 1 : -1
-        return rank < 0 ? null : { ...entry, rank }
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.rank - b.rank || (b.count ?? 0) - (a.count ?? 0) || (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
-      .slice(0, 6)
-  }, [newItem, history, items])
+  // Past items matching what's being typed, so they can be added again with their aisle.
+  const suggestions = useMemo(() => searchHistory(history, remaining, newItem), [newItem, history, items])
 
   // Header + button: scroll to the add box and open the keyboard.
   const focusAdd = () => {
@@ -258,25 +244,31 @@ function GroceryListScreen({ navigation }) {
       </View>
 
       {suggestions.length ? (
-        <View className="-mt-2 overflow-hidden rounded-md border border-border bg-popover">
+        <ScrollView
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          className="-mt-2 max-h-64 rounded-md border border-border bg-popover"
+        >
           {suggestions.map((entry, index) => (
             <Pressable
               key={entry.name}
               onPress={() => addByName(entry.name)}
-              accessibilityLabel={`Add ${entry.name}`}
+              disabled={entry.waiting}
+              accessibilityLabel={entry.waiting ? `${entry.name}, already on the list` : `Add ${entry.name}`}
               className={cn(
                 'flex-row items-center gap-3 px-3 py-2.5 active:bg-accent',
                 index > 0 && 'border-t border-border',
+                entry.waiting && 'opacity-50',
               )}
             >
               <Icon as={History} size={14} className="text-muted-foreground" />
               <Text className="flex-1" numberOfLines={1}>
                 {entry.name}
               </Text>
-              <Text className="text-xs text-muted-foreground">{entry.category}</Text>
+              <Text className="text-xs text-muted-foreground">{entry.waiting ? 'On the list' : entry.category}</Text>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
       ) : null}
 
       <View className="w-full flex-row items-center justify-between gap-2">
