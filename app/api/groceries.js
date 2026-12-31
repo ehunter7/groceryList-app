@@ -1,6 +1,7 @@
 import {
 
   deleteDoc,
+  deleteField,
   doc,
   getDocs,
   increment,
@@ -51,10 +52,11 @@ const remember = (batch, family, name, category, used) =>
   )
 
 // Adds names to the list. A name already on the list is not duplicated: if it was
-// checked off it goes back to unchecked. A name added before keeps the aisle it had
-// (from `history`, a Map of normalized name -> { category }); otherwise the aisle is
-// guessed. `names` holds strings or { name, ...fields } (e.g. recipeTitle); `extra`
-// (e.g. addedBy) goes on every new item. Returns how many items were added or put back.
+// checked off it goes back to unchecked, credited to whoever added it this time. A name
+// added before keeps the aisle it had (from `history`, a Map of normalized name ->
+// { category }); otherwise the aisle is guessed. `names` holds strings or
+// { name, ...fields } (e.g. recipeTitle); `extra` (e.g. addedBy) goes on every item
+// added or put back. Returns how many that was.
 export const addItems = async (family, names, existingItems, extra = {}, history = new Map()) => {
   const byName = new Map(existingItems.map((item) => [normalizeName(item.name), item]))
   const batch = writeBatch(db)
@@ -69,7 +71,13 @@ export const addItems = async (family, names, existingItems, extra = {}, history
 
     if (existing) {
       if (existing.checked) {
-        batch.update(doc(itemsRef(family), existing.id), { checked: false })
+        // Counts as a new addition, so an old recipe label goes too.
+        batch.update(doc(itemsRef(family), existing.id), {
+          checked: false,
+          recipeTitle: deleteField(),
+          ...extra,
+          ...fields,
+        })
         remember(batch, family, existing.name, existing.category, true)
         changed++
       }
@@ -104,7 +112,10 @@ export const rememberItems = async (family, items) => {
   await batch.commit()
 }
 
-export const setChecked = (family, id, checked) => updateDoc(doc(itemsRef(family), id), { checked })
+// checkedAt records when an item went in the cart, which lists the newest first.
+const checkedFields = (checked) => (checked ? { checked, checkedAt: Date.now() } : { checked })
+
+export const setChecked = (family, id, checked) => updateDoc(doc(itemsRef(family), id), checkedFields(checked))
 
 export const renameItem = async (family, item, name) => {
   const batch = writeBatch(db)
@@ -125,8 +136,9 @@ export const removeItem = (family, id) => deleteDoc(doc(itemsRef(family), id))
 
 export const setAllChecked = async (family, items, checked) => {
   const batch = writeBatch(db)
+  const fields = checkedFields(checked)
   items.filter((item) => item.checked !== checked).forEach((item) => {
-    batch.update(doc(itemsRef(family), item.id), { checked })
+    batch.update(doc(itemsRef(family), item.id), fields)
   })
   await batch.commit()
 }
