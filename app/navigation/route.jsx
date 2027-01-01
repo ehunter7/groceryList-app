@@ -8,6 +8,7 @@ export default Object.freeze({
   RECIPES: 'Recipes',
   RECIPE_DETAILS: 'RecipeDetails',
   RECIPE_EDIT: 'RecipeEdit',
+  IMPORT_RECIPE: 'ImportRecipe',
   MEAL_PLAN: 'MealPlan',
   PICK_RECIPE: 'PickRecipe',
   ADD_TO_LIST: 'AddToList',

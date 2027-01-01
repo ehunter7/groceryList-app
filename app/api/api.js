@@ -20,18 +20,34 @@ import { spaceCollection } from "./spaces";
 // Screens get "entries": the document data plus its id.
 const recipesRef = (spaceId) => spaceCollection(spaceId, "recipes");
 
-// Uploads a local image (file:// URI from the picker) and returns its public download URL.
+// Uploads an image (a file:// URI from the picker, or a web address) and returns its public
+// download URL.
 const uploadRecipeImage = async (uri, spaceId) => {
   const response = await fetch(uri);
+  if (/^https?:/.test(uri) && !response.ok) throw new Error("Couldn't load the photo");
   const blob = await response.blob();
   const imageRef = ref(storage, `recipes/${spaceId}/${Date.now()}.jpg`);
   await uploadBytes(imageRef, blob, { contentType: "image/jpeg" });
   return getDownloadURL(imageRef);
 };
 
-// Only a photo picked on this phone needs uploading; saved recipes already hold a URL.
-const resolveImage = (image, spaceId) =>
-  image && !/^https?:\/\//.test(image) ? uploadRecipeImage(image, spaceId) : image || "";
+// Photo addresses on these sites stop working after a while, so imported ones are copied.
+const TEMPORARY_PHOTO = /^https:\/\/[^/]*(cdninstagram\.com|fbcdn\.net|tiktokcdn[\w-]*\.com)\//;
+
+// Only a photo picked on this phone, or one that would expire, needs uploading; saved
+// recipes already hold a URL.
+const resolveImage = async (image, spaceId) => {
+  if (!image) return "";
+  if (!/^https?:\/\//.test(image)) return uploadRecipeImage(image, spaceId);
+  if (!TEMPORARY_PHOTO.test(image)) return image;
+  try {
+    return await uploadRecipeImage(image, spaceId);
+  } catch (error) {
+    // Upload problems are reported by the form; a photo that won't load is left out.
+    if (String(error.code).startsWith("storage/")) throw error;
+    return "";
+  }
+};
 
 // Live list of a space's recipes, newest first.
 const subscribeToRecipes = (spaceId, onChange, onError) =>

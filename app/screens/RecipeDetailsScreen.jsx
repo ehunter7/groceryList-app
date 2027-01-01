@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react'
-import { Alert, Pressable, View } from 'react-native'
-import { CalendarPlus, Ellipsis, ShoppingCart, UserRound } from 'lucide-react-native'
+import { Alert, Linking, Pressable, View } from 'react-native'
+import { CalendarPlus, Ellipsis, ExternalLink, ShoppingCart, UserRound } from 'lucide-react-native'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -162,6 +162,18 @@ function RecipeDetailsScreen({ route, navigation }) {
           <Text className="text-3xl font-bold tracking-tight">{recipe.title}</Text>
           {recipe.description ? (
             <Text className="text-base leading-6 text-muted-foreground">{recipe.description}</Text>
+          ) : null}
+          {/^https:\/\//i.test(recipe.sourceUrl ?? '') ? (
+            <Pressable
+              onPress={() =>
+                Linking.openURL(recipe.sourceUrl).catch(() => Alert.alert('Could not open the link', 'Please try again.'))
+              }
+              accessibilityRole="link"
+              className="flex-row items-center gap-1.5 self-start py-1"
+            >
+              <Icon as={ExternalLink} size={14} className="text-muted-foreground" />
+              <Text className="text-sm text-muted-foreground underline">View original recipe</Text>
+            </Pressable>
           ) : null}
         </View>
 

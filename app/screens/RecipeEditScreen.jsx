@@ -124,11 +124,26 @@ function StepList({ title, description, items, setItems, placeholder, multiline,
   )
 }
 
+// What to look at before saving an imported recipe.
+const draftNote = (draft) => {
+  const missing = [
+    !draft.title && 'a name',
+    !draft.ingredients.length && 'ingredients',
+    !draft.instructions.length && 'instructions',
+  ].filter(Boolean)
+  return missing.length
+    ? `Couldn't find ${missing.join(' or ')}. Add what's missing, and check the rest before saving.`
+    : 'Check everything looks right, then save.'
+}
+
 // Adds a recipe, or edits one when opened with { entry } (only offered to its author).
+// Opened with { draft }, it starts from an imported recipe that isn't saved yet.
 function RecipeEditScreen({ navigation, route: screenRoute }) {
   const editing = screenRoute.params?.entry
-  const [instructions, setInstructions] = useState(stepsOrEmpty(editing?.recipe.instructions))
-  const [ingredients, setIngredients] = useState(stepsOrEmpty(editing?.recipe.ingredients))
+  const draft = screenRoute.params?.draft
+  const initial = editing?.recipe ?? draft
+  const [instructions, setInstructions] = useState(stepsOrEmpty(initial?.instructions))
+  const [ingredients, setIngredients] = useState(stepsOrEmpty(initial?.ingredients))
   const [uploadVisible, setUploadVisible] = useState(false)
   const [progress, setProgress] = useState(0)
   const [saved, setSaved] = useState(null)
@@ -136,8 +151,8 @@ function RecipeEditScreen({ navigation, route: screenRoute }) {
   const withName = useWithName()
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: editing ? 'Edit recipe' : 'New recipe' })
-  }, [editing])
+    navigation.setOptions({ title: editing ? 'Edit recipe' : draft ? 'Check recipe' : 'New recipe' })
+  }, [editing, draft])
 
   const handleSubmit = async (values) => {
     const recipe = {
@@ -146,6 +161,8 @@ function RecipeEditScreen({ navigation, route: screenRoute }) {
       // Skip rows left blank so the recipe doesn't show empty steps
       ingredients: renumber(ingredients.filter((item) => item.content.trim())),
       instructions: renumber(instructions.filter((item) => item.content.trim())),
+      // Where an imported recipe came from
+      ...(initial?.sourceUrl ? { sourceUrl: initial.sourceUrl } : {}),
     }
 
     // A new recipe shows who added it, so a guest is asked for a name first.
@@ -196,14 +213,18 @@ function RecipeEditScreen({ navigation, route: screenRoute }) {
     <Screen edges={[]}>
       <UploadScreen onDone={handleDone} progress={progress} visible={uploadVisible} />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <AppForm initialValues={formValues(editing?.recipe)} onSubmit={handleSubmit} validationSchema={validationSchema}>
+        <AppForm initialValues={formValues(initial)} onSubmit={handleSubmit} validationSchema={validationSchema}>
           <ScrollView
             className="flex-1"
             contentContainerClassName="gap-6 px-4 pb-10 pt-4"
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
           >
-            {!editing ? <Text className="text-sm text-muted-foreground">Only the name is required.</Text> : null}
+            {!editing ? (
+              <Text className="text-sm text-muted-foreground">
+                {draft ? draftNote(draft) : 'Only the name is required.'}
+              </Text>
+            ) : null}
 
             <FormImagePicker name="image" />
 

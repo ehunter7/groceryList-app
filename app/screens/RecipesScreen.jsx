@@ -23,6 +23,7 @@ import { useRecipes } from '../recipes/RecipesContext'
 
 import route from '../navigation/route'
 import { todayKey } from '../utility/dates'
+import { showMenu } from '../utility/menu'
 import { totalMinutes } from '../utility/recipe'
 
 const GRID_COLUMNS = 3
@@ -67,6 +68,12 @@ function RecipesScreen({ navigation }) {
     )
   }, [recipes, search, filter, recentRecipeIds])
 
+  const addRecipe = () =>
+    showMenu({
+      title: 'Add a recipe',
+      options: ['Write it myself', 'Import from a link or text'],
+      onSelect: (index) => navigation.navigate(index === 0 ? route.RECIPE_EDIT : route.IMPORT_RECIPE),
+    })
   const openRecipe = (item) => navigation.navigate(route.RECIPE_DETAILS, item)
   const openPlanned = (planEntry) => {
     const recipe = recipes.find((entry) => entry.id === planEntry.recipeId)
@@ -94,7 +101,7 @@ function RecipesScreen({ navigation }) {
           </IconButton>
           <IconButton
             variant="default"
-            onPress={() => navigation.navigate(route.RECIPE_EDIT)}
+            onPress={addRecipe}
             accessibilityLabel="Add recipe"
           >
             <Icon as={Plus} size={18} className="text-primary-foreground" />
